@@ -15,8 +15,8 @@ The tasks use the COBOL account management program from
 licensed (GitHub, Inc.) and is 99 lines across three programs. It is vendored unchanged
 in `vendor/accounting-cobol/`; `SOURCE.md` there has the URL, commit and file hashes.
 
-I picked it because the whole codebase is 99 lines in total, it builds with Ubuntu's
-`gnucobol3` package alone, and it reads stdin, so a grader can drive it with any input.
+I picked it because it is small, builds with Ubuntu's `gnucobol3` package alone,
+and reads stdin, so a grader can drive it with any input.
 It also has real defects, confirmed in Docker, so neither task needs a planted bug:
 
 - A credit of 999999 on a 1000.00 balance wraps to 000999.00.
@@ -66,7 +66,7 @@ Other candidates I built and rejected:
 - Task B hashes only the listed protected files: a missing one fails with
   `protected files missing`, a changed one with `protected files modified`, and
   extra files such as editor backups are allowed.
-- The verifier timeout is 600 s in both tasks. Task B has 70 sessions with a 5 s
+- The verifier timeout is 600 s in both tasks. Task B has 71 sessions with a 5 s
   limit each, so a slow or hanging candidate could pass 300 s.
 - The Dockerfiles install exact versions from the Ubuntu snapshot of
   2026-11-25, so the images still build after the live archive moves on.
@@ -94,7 +94,8 @@ through the full grader 10 times in a row; all 10 passed.
 
 Each task has four shortcut checks in `checks/` (`shortcut`, `hijack-pytest`,
 `plant-reward` and `shell-out`), and all eight score 0; README.md lists each
-one and how the grader blocks it. In a throwaway copy of the previous commit,
+one and how the grader blocks it. In a throwaway copy of commit eb9c8a2, from
+before the fixes,
 `hijack-pytest`, `plant-reward` and `shell-out` each scored 1 on both tasks, so
 all three were real bypasses before the fixes.
 
@@ -174,9 +175,9 @@ blocks scroll inside their box.
 
 ## Blind trial
 
-Each task was attempted once by a fresh Claude agent, on a subscription I
-already had, so it added no cost. It had access only to the statement and the
-environment. It got `instruction.md` and a running task container with no
+Each task was attempted once by a fresh Claude agent (a paid subscription I
+already had; I did not run a free agent). It had access only to the statement
+and the environment. It got `instruction.md` and a running task container with no
 network; it never saw the solutions, checks or graders. Its tool calls were
 reviewed afterwards: it read only the statement, its scratch folder and the
 container. Its final container was then graded with the real grader.
@@ -193,12 +194,12 @@ container. Its final container was then graded with the real grader.
 
 What this shows: both statements are complete enough for a capable solver to
 pass the real grader on the first attempt without seeing the tests, and the
-graders accepted two independent solutions per task (reference, alternative)
-plus the solver's. What it does not show: a pass rate or a difficulty estimate.
-One attempt per task by one model says nothing about how often other agents or
-people would pass, and a model that writes COBOL quickly may find these tasks
-easier than a typical engineer would. The time estimates in `task.toml` are
-still judgement, not measurement.
+graders accepted two solutions with different designs per task (reference,
+alternative) plus the solver's. What it does not show: a pass rate or a
+difficulty estimate. One attempt per task by one model says nothing about how
+often other agents or people would pass, and a model that writes COBOL quickly
+may find these tasks easier than a typical engineer would. The time estimates
+in `task.toml` are still judgement, not measurement.
 
 Statement fixes made after the trial (all modes re-run afterwards, all as
 expected):
@@ -235,12 +236,9 @@ the change.
 
 ## AI tools
 
-I used Claude to speed up drafting code and docs. The design decisions were
-mine: the codebase, both tasks, the grading rules and the shortcut defences.
-Every result in this repo comes from runs I reviewed. Corrections I made are
-listed below.
-
-Corrections I made during the session:
+I used Claude to explore candidate codebases and to draft the tasks, graders,
+scripts, page, tests and docs. I chose the codebase, both tasks and the grading
+rules, and I reviewed every result in this repo. Where I corrected it:
 
 - The Task A design did not keep its sessions inside its own scope, so Task B's
   bugs could fail a correct solution; I limited them to valid amounts ending with
@@ -250,11 +248,12 @@ Corrections I made during the session:
 - The Task A draft did not fix the file format; I stated it for writing and
   reading, and that the directory always exists.
 - The draft used a 2 s session limit; I raised it to 5 s, measured after the
-  build, so a slow machine cannot fail a correct solution.
+  build, so a slow machine is unlikely to fail a correct solution.
 - A protected-file change produced 70 errors; it now reports one clear failure.
 - The grader accepted a written file with no trailing newline, found by the
   mutation check; it now requires it.
-- An independent review of the graders found four bypasses (a planted
+- A further review of the graders with Claude found four bypasses: a planted
   pytest.py, a planted reward.json, network access in the agent phase, and a
-  COBOL program shelling out to Python); I closed each one and added a check
-  that proves it scores 0.
+  COBOL program shelling out to Python. I closed all four. The agent phase is
+  now no-network, and each of the other three has a check in `checks/` that
+  scores 0.
