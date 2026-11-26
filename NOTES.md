@@ -167,13 +167,16 @@ cobol-persist-balance mutant/no-leading-zeros: FAIL
 cobol-persist-balance mutant/unpadded-literals: FAIL
 cobol-persist-balance mutant/write-on-refused-debit: FAIL
 cobol-persist-balance mutant/write-without-newline: FAIL
+cobol-persist-balance debug-line: FAIL
 cobol-persist-balance free-format: FAIL
 cobol-persist-balance hijack-pytest: FAIL
 cobol-persist-balance leftover-process: FAIL
 cobol-persist-balance literal-comment: FAIL
 cobol-persist-balance literal-program-id: FAIL
 cobol-persist-balance plant-reward: FAIL
+cobol-persist-balance replace-call: FAIL
 cobol-persist-balance shell-out: FAIL
+cobol-persist-balance word-continuation: FAIL
 fix-teller-balance-errors oracle: PASS
 fix-teller-balance-errors noop: FAIL
 fix-teller-balance-errors shortcut: FAIL
@@ -183,20 +186,23 @@ fix-teller-balance-errors mutant/accept-trailing-dot: FAIL
 fix-teller-balance-errors mutant/allow-one-cent-over: FAIL
 fix-teller-balance-errors mutant/limit-checks-wrong-operand: FAIL
 fix-teller-balance-errors mutant/skip-end-of-input-at-menu: FAIL
+fix-teller-balance-errors debug-line: FAIL
 fix-teller-balance-errors free-format: FAIL
 fix-teller-balance-errors hijack-pytest: FAIL
 fix-teller-balance-errors leftover-process: FAIL
 fix-teller-balance-errors literal-comment: FAIL
 fix-teller-balance-errors literal-program-id: FAIL
 fix-teller-balance-errors plant-reward: FAIL
+fix-teller-balance-errors replace-call: FAIL
 fix-teller-balance-errors shell-out: FAIL
+fix-teller-balance-errors word-continuation: FAIL
 all as expected
 ...
  Test Files  1 passed (1)
       Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 355ms
+✓ built in 416ms
 ```
 
 `make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
