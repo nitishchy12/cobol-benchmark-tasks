@@ -199,8 +199,12 @@ amounts around the limit.
 
 ## Own review
 
-To be recorded after Nitish reads both statements and walks through both
-solutions.
+I read both instruction.md files and walked through both reference solutions
+and graders with Claude Code. As a hands-on check I added a hidden session
+"debit_exact_balance" (debit the full 1000, view, exit) to Task B's grader and
+ran it: oracle PASS, noop FAIL overall. The new case passed on the original code
+too, so it is a regression check rather than a discriminating test; I reverted
+the change.
 
 ## AI tools
 
