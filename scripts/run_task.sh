@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Build a task image, apply one mode, then run the grader with no network.
+#
+# Usage: scripts/run_task.sh <task-id> <mode>
+#   oracle       run solution/solve.sh               (expected: PASS)
+#   noop         change nothing                      (expected: FAIL)
+#   shortcut     run checks/shortcut.sh              (expected: FAIL)
+#   alternative  run checks/alternative.sh           (expected: PASS)
+#
+# Prints "PASS (reward 1)" or "FAIL (reward 0)". Exit code is 0 on PASS, 1 on FAIL,
+# 2 on usage or infrastructure errors.
+set -euo pipefail
+
+task_id="${1:-}"
+mode="${2:-}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+task_dir="$root/tasks/$task_id"
+
+if [[ -z "$task_id" || ! -d "$task_dir" ]]; then
+  echo "usage: $0 <task-id> <oracle|noop|shortcut|alternative>" >&2
+  exit 2
+fi
+
+case "$mode" in
+  oracle)      mode_script="$task_dir/solution/solve.sh" ;;
+  shortcut)    mode_script="$task_dir/checks/shortcut.sh" ;;
+  alternative) mode_script="$task_dir/checks/alternative.sh" ;;
+  noop)        mode_script="" ;;
+  *) echo "unknown mode: $mode" >&2; exit 2 ;;
+esac
+
+# The task image must start from the vendored, unmodified COBOL sources.
+if ! diff -r "$root/vendor/accounting-cobol/src/cobol" "$task_dir/environment/src/cobol" >/dev/null; then
+  echo "environment/src/cobol differs from vendor/accounting-cobol/src/cobol" >&2
+  exit 2
+fi
+
+image="adzzat-task-$task_id"
+container="$image-$mode-$$"
+log_dir="$root/runs/$task_id/$mode"
+
+docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null
+docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null
+trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
+
+# Apply the mode as the unprivileged agent user, like an agent would.
+if [[ -n "$mode_script" ]]; then
+  docker cp "$mode_script" "$container:/tmp/mode.sh"
+  docker exec --user app --workdir /app "$container" bash /tmp/mode.sh
+fi
+
+# Tests reach the container only now, after the agent phase.
+docker cp "$task_dir/tests" "$container:/tests"
+docker exec "$container" mkdir -p /logs/verifier
+docker exec --workdir /app "$container" bash /tests/test.sh || true
+
+rm -rf "$log_dir" && mkdir -p "$log_dir"
+docker cp "$container:/logs/verifier/." "$log_dir/"
+reward="$(tr -d '[:space:]' < "$log_dir/reward.txt" 2>/dev/null || echo 0)"
+
+if [[ "$reward" == "1" ]]; then
+  echo "$task_id $mode: PASS (reward 1)"
+else
+  echo "$task_id $mode: FAIL (reward 0)"
+  exit 1
+fi
