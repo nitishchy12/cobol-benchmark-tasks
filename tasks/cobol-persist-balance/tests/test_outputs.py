@@ -227,8 +227,14 @@ def run_program(program, ops, cwd, account_file=None):
     return [line for line in lines if RESULT_RE.match(line)]
 
 
-def file_balance(path):
-    return path.read_text().removesuffix("\n")
+def check_file(path, balance, written):
+    """A file the program wrote must be exactly the value plus one newline.
+    A seeded file it never wrote may still lack the newline (see the ticket)."""
+    text = path.read_text()
+    if written:
+        assert text == display(balance) + "\n", f"{path.name} holds {text!r}"
+    else:
+        assert text.removesuffix("\n") == display(balance), f"{path.name} holds {text!r}"
 
 
 # ---------------------------------------------------------------- tests
@@ -240,9 +246,10 @@ def test_balance_persists(program, tmp_path, scenario):
     cwd.mkdir()
     data.mkdir()
     paths = {key: data / f"{key}.dat" for key in scenario.seeds}
-    balances, exists = {}, {}
+    balances, exists, written = {}, {}, {}
     for key, text in scenario.seeds.items():
         exists[key] = text is not None
+        written[key] = False
         balances[key] = START_BALANCE if text is None else Decimal(text.strip())
         if text is not None:
             paths[key].write_text(text)
@@ -252,10 +259,10 @@ def test_balance_persists(program, tmp_path, scenario):
         actual = run_program(program, ops, cwd, account_file=paths[key])
         assert actual == expected, f"run {number} on file {key}, ops {ops}"
         exists[key] = exists[key] or wrote
+        written[key] = written[key] or wrote
         for other, path in paths.items():
             if exists[other]:
-                assert file_balance(path) == display(balances[other]), (
-                    f"after run {number}: wrong content in file {other}")
+                check_file(path, balances[other], written[other])
 
 
 @pytest.mark.parametrize("env_value", [None, ""], ids=["unset", "empty"])
@@ -264,7 +271,7 @@ def test_default_file_in_cwd(program, tmp_path, env_value):
     for ops in DEFAULT_PATH_RUNS:
         expected, balance, _ = apply_session(balance, ops)
         assert run_program(program, ops, tmp_path, account_file=env_value) == expected
-        assert file_balance(tmp_path / "balance.dat") == display(balance)
+        check_file(tmp_path / "balance.dat", balance, written=True)
 
 
 def test_sessions_stay_inside_task_scope():
