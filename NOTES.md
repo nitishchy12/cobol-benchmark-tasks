@@ -73,6 +73,78 @@ through the full grader 10 times in a row; all 10 passed.
   the shortcut would fail them too (the noop run shows this). `checks/shortcut.sh`
   scores 0.
 
+## Mutation check
+
+Each task has near-miss solutions in `checks/mutants/`: 6 for Task A and 5 for
+Task B, 11 in total. Each is the reference solution plus one small, realistic
+mistake, applied by `scripts/mutate.py`, which refuses to run unless its snippet
+matches exactly once. All 11 score 0 by behaviour, not by a compile error: each
+one builds, runs, and still passes some tests before failing others.
+
+| Task | Mutant | What it gets wrong |
+|------|--------|--------------------|
+| A | `ignore-account-file` | ignores ACCOUNT_FILE and always uses balance.dat |
+| A | `implied-decimal-record` | declares the record with an implied decimal point (PIC 9(6)V99), so it writes 00100125 and misreads a stored 001001.25 |
+| A | `no-leading-zeros` | writes the balance without leading zeros ("  1001.25") |
+| A | `unpadded-literals` | adds file I/O to DataProgram only, so the original 4- and 5-byte 'READ' and 'WRITE' literals never match |
+| A | `write-on-refused-debit` | on a refused debit, saves the requested amount instead of leaving the file alone |
+| A | `write-without-newline` | writes the balance as a fixed record with no newline |
+| B | `accept-sign` | checks the whole-number part with TEST-NUMVAL, which also accepts a sign or a leading space |
+| B | `accept-trailing-dot` | accepts '100.' because a dot with no digits after it is allowed |
+| B | `allow-one-cent-over` | accepts a credit that ends one cent above the limit |
+| B | `limit-checks-wrong-operand` | checks the credit amount against the limit instead of the new balance, so the balance still wraps |
+| B | `skip-end-of-input-at-menu` | handles end of input at amount prompts but not at the menu, which loops forever |
+
+Two first drafts were dropped because they were not wrong. Reading the record
+with `READ ... INTO`, or moving it as plain text, gives the right value when the
+record is numeric-edited (`PIC 9(6).99`), so both passed the grader. A text
+record (`PIC X(9)`) does not compile. `implied-decimal-record` replaced them.
+
+The mutation check found a real grader gap on its first run.
+`write-without-newline` passed, because Task A's grader stripped the trailing
+newline before comparing and so accepted a file without the newline the
+statement requires. `check_file()` in the grader now requires a file the
+program wrote to be exactly the value plus one newline; a seeded file it never
+wrote may still lack one, as the statement allows for reading.
+
+## One-command verification
+
+`make all` from the repo root runs `make tasks` (every mode and mutant, no
+Harbor, results file left alone) and `make web-test` (backend tests and
+frontend build). Last run, exit code 0; tail of each half:
+
+```
+cobol-persist-balance oracle: PASS
+cobol-persist-balance noop: FAIL
+cobol-persist-balance shortcut: FAIL
+cobol-persist-balance alternative: PASS
+cobol-persist-balance mutant/ignore-account-file: FAIL
+cobol-persist-balance mutant/implied-decimal-record: FAIL
+cobol-persist-balance mutant/no-leading-zeros: FAIL
+cobol-persist-balance mutant/unpadded-literals: FAIL
+cobol-persist-balance mutant/write-on-refused-debit: FAIL
+cobol-persist-balance mutant/write-without-newline: FAIL
+fix-teller-balance-errors oracle: PASS
+fix-teller-balance-errors noop: FAIL
+fix-teller-balance-errors shortcut: FAIL
+fix-teller-balance-errors alternative: PASS
+fix-teller-balance-errors mutant/accept-sign: FAIL
+fix-teller-balance-errors mutant/accept-trailing-dot: FAIL
+fix-teller-balance-errors mutant/allow-one-cent-over: FAIL
+fix-teller-balance-errors mutant/limit-checks-wrong-operand: FAIL
+fix-teller-balance-errors mutant/skip-end-of-input-at-menu: FAIL
+all as expected
+...
+ Test Files  2 passed (2)
+      Tests  16 passed (16)
+...
+✓ 176 modules transformed.
+✓ built in 346ms
+```
+
+`make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
+agents, and rewrites `results/results.json`.
+
 ## Blind trial
 
 Each task was attempted once by a fresh Claude Code sub-agent (my existing
@@ -138,3 +210,7 @@ Corrections I made during the session:
 - Task A must state the exact file format for writing and reading, and that the
   directory in `ACCOUNT_FILE` always exists.
 - Task B time limit raised from 2 s to 5 s per session, measured after the build.
+- Task B's grader reports modified protected files as one clear failure, not 70 errors.
+- Merge the mutant sets and add a mutation check plus a one-command `make all`.
+- Task A's grader must require the trailing newline when the program writes the file
+  (the gap the mutation check found).

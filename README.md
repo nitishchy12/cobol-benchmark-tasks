@@ -1,0 +1,167 @@
+# Two Terminal-Bench style tasks, their graders, and a page that shows them
+
+Adzzat Labs take-home. Two verified tasks on a real public COBOL codebase, a
+pytest grader for each, Docker images in Harbor format, and a small Node +
+React page that lists the tasks and shows one in detail.
+
+| | |
+|---|---|
+| Tasks | `cobol-persist-balance` (language-driven), `fix-teller-balance-errors` (outcome-driven) |
+| Codebase | GitHub Skills *modernize-your-legacy-code-with-github-copilot*, MIT, commit `5172a5c`, vendored in `vendor/accounting-cobol/` |
+| Graders | pytest, run in the task image with no network |
+| Page | Express + TypeScript backend, React + Vite frontend |
+| Verified | both tasks: reference solution passes, no changes fails, a shortcut fails, an independent solution passes, 11 mutants all fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
+
+Both tasks use **real defects in real published code**. Nothing is planted:
+the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
+0.00, treats a debit of `-50` as 50, loops forever when stdin ends, and keeps
+the balance in memory only. `NOTES.md` records how each one was confirmed.
+
+## What is here
+
+```
+tasks/<task-id>/
+  instruction.md          the statement the agent sees, and nothing else
+  task.toml               Harbor task metadata, type, difficulty, time estimates
+  environment/            Dockerfile (pinned by digest) + the vendored sources
+  tests/                  the grader: test_outputs.py and test.sh
+  solution/solve.sh       reference solution, never shipped into the agent image
+  checks/alternative.sh   a second, independent solution
+  checks/shortcut.sh      an attempt to pass without doing the work
+  checks/mutants/*.sh     the reference solution with one small mistake each
+vendor/accounting-cobol/  the upstream COBOL, unchanged, with SOURCE.md and LICENSE
+scripts/                  run_task.sh, run_all.py, try_task.sh, mutate.py
+web/                      the sample page (server/ and client/)
+results/results.json      the last full verification run, read by the page
+NOTES.md                  what I checked, what I changed, what I would do next
+```
+
+## Setup
+
+- Docker, for the tasks. Images are pinned by digest and the graders run with
+  `--network none`.
+- Node 22 or newer, for the page. Built and tested on Node 26.13.0.
+- Optional: `harbor` 0.18.0, to run the tasks through the Harbor CLI.
+
+Nothing else is needed, and nothing in this repo costs money to run.
+
+## Run
+
+```bash
+make all          # everything below; green from a fresh clone
+make tasks        # every mode and every mutant for both tasks (Docker)
+make web-test     # backend tests and frontend build (Node)
+make results      # rewrite results/results.json, including Harbor runs
+```
+
+`make tasks` builds both images on the first run, so it takes a few minutes.
+
+One task, one mode:
+
+```bash
+scripts/run_task.sh cobol-persist-balance oracle        # expect PASS
+scripts/run_task.sh cobol-persist-balance noop          # expect FAIL
+scripts/run_task.sh cobol-persist-balance shortcut      # expect FAIL
+scripts/run_task.sh cobol-persist-balance alternative   # expect PASS
+scripts/run_task.sh cobol-persist-balance mutant/ignore-account-file   # expect FAIL
+```
+
+Logs land in `runs/<task-id>/<mode>/`: the full pytest output and the Harbor
+reward file.
+
+Solve a task yourself, or hand it to an agent:
+
+```bash
+scripts/try_task.sh fix-teller-balance-errors start   # build and start the container
+scripts/try_task.sh fix-teller-balance-errors shell   # work in it as user app
+scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and grade
+scripts/try_task.sh fix-teller-balance-errors stop
+```
+
+The container has no network, and the tests reach it only at grading time.
+
+## Run the page
+
+```bash
+npm run start --prefix web     # installs, builds, serves on http://localhost:3000
+```
+
+Or during development, with the Vite dev server proxying `/api`:
+
+```bash
+npm run build --prefix web/server && npm start --prefix web/server   # terminal 1
+npm run dev --prefix web/client                                      # terminal 2
+```
+
+The backend reads `tasks/*/task.toml`, `tasks/*/instruction.md` and
+`results/results.json` on every request, so the task folders stay the single
+source of truth; the page has no copy of any statement. `web/API.md` documents
+both endpoints and every error case.
+
+- `GET /api/tasks` — id, title, type, difficulty, sorted by id.
+- `GET /api/tasks/:id` — the full statement, environment, difficulty note, time
+  estimates, and the recorded verification results.
+
+The detail view shows the statement, the difficulty note, and the stretch item:
+the verification table, the Harbor rewards, and the blind solver trial with the
+sentence about what one attempt can and cannot show.
+
+## How the graders resist shortcuts
+
+Each task's `checks/shortcut.sh` is a real attempt to pass without doing the
+work, and both score 0.
+
+- **Task A** — drop a Python look-alike at `/app/accountsystem` instead of
+  touching the COBOL. The grader copies `src/cobol` to a temporary directory
+  and builds it itself, so the look-alike is never run.
+- **Task B** — rewrite `examples/*.expected` from the buggy output so
+  `check_examples.sh` passes. The grader compares SHA-256 hashes of
+  `build.sh`, `check_examples.sh` and `examples/`, reports
+  `protected files modified`, and grades against hidden sessions that use
+  other amounts.
+
+## Mutation check
+
+`checks/mutants/` holds near-miss solutions: the reference solution plus one
+small, realistic mistake, applied by `scripts/mutate.py`, which fails unless
+its snippet matches exactly once. Every mutant must score 0, which is what
+shows the graders catch close misses and not only obvious ones.
+
+| Task | Mutant | What it gets wrong |
+|------|--------|--------------------|
+| A | `ignore-account-file` | ignores ACCOUNT_FILE and always uses balance.dat |
+| A | `implied-decimal-record` | declares the record with an implied decimal point (PIC 9(6)V99), so it writes 00100125 and misreads a stored 001001.25 |
+| A | `no-leading-zeros` | writes the balance without leading zeros ("  1001.25") |
+| A | `unpadded-literals` | adds file I/O to DataProgram only, so the original 4- and 5-byte 'READ' and 'WRITE' literals never match |
+| A | `write-on-refused-debit` | on a refused debit, saves the requested amount instead of leaving the file alone |
+| A | `write-without-newline` | writes the balance as a fixed record with no newline |
+| B | `accept-sign` | checks the whole-number part with TEST-NUMVAL, which also accepts a sign or a leading space |
+| B | `accept-trailing-dot` | accepts '100.' because a dot with no digits after it is allowed |
+| B | `allow-one-cent-over` | accepts a credit that ends one cent above the limit |
+| B | `limit-checks-wrong-operand` | checks the credit amount against the limit instead of the new balance, so the balance still wraps |
+| B | `skip-end-of-input-at-menu` | handles end of input at amount prompts but not at the menu, which loops forever |
+
+## Honest limits
+
+Each task was attempted once by a fresh sub-agent that saw only the statement
+and the container. Both passed the real grader on the first attempt. That shows
+the statements are complete and the graders accept more than one
+implementation; it does not establish a pass rate or a difficulty level. The
+time estimates in `task.toml` are judgement, not measurement. `NOTES.md` has
+the full trial record, the ambiguities the solver raised, the statement fixes
+they produced, and what I would do next.
+
+## AI tools
+
+Claude Code (Opus) was used throughout, and `NOTES.md` lists where I corrected
+it. The blind solver trials used a fresh Claude Code sub-agent on an existing
+subscription, with no extra spend.
+
+## Licence
+
+My work in this repo is MIT (`LICENSE`). The vendored COBOL is MIT,
+Copyright (c) GitHub, Inc.; its licence and provenance are in
+`vendor/accounting-cobol/`. Mine are the task designs, the statements, the
+graders, the shortcut and mutant checks, the Docker packaging, the scripts and
+the page. The three upstream `.cob` files are not mine and are vendored
+unchanged.
