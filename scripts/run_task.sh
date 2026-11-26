@@ -47,8 +47,8 @@ image="adzzat-task-$task_id"
 container="$image-${mode//\//-}-$$"
 log_dir="$root/runs/$task_id/$mode"
 
-docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null
-docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null
+docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null || exit 2
+docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null || exit 2
 trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
 
 # Apply the mode as the unprivileged agent user, like an agent would.
@@ -58,7 +58,10 @@ if [[ -n "$mode_script" ]]; then
     docker cp "$root/scripts/mutate.py" "$container:/tmp/mutate.py"
   fi
   docker cp "$mode_script" "$container:/tmp/mode.sh"
-  docker exec --user app --workdir /app "$container" bash /tmp/mode.sh
+  # A broken mode script (for example a mutant whose snippet no longer matches)
+  # is an error, never an expected FAIL.
+  docker exec --user app --workdir /app "$container" bash /tmp/mode.sh \
+    || { echo "mode script failed" >&2; exit 2; }
 fi
 
 # Tests reach the container only now, after the agent phase.
