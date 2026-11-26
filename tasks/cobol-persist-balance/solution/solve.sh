@@ -107,8 +107,8 @@ cat > src/cobol/data.cob <<'EOF'
            IF BALANCE-STATUS = "00"
                READ BALANCE-FILE
                IF BALANCE-STATUS = "00"
-      *            MOVE from the edited record de-edits it. READ INTO
-      *            would treat the record as plain text instead.
+      *            The record is numeric-edited (9(6).99), so this
+      *            MOVE de-edits it. A 9(6)V99 record would misread it.
                    MOVE BALANCE-RECORD TO STORAGE-BALANCE
                END-IF
                CLOSE BALANCE-FILE
