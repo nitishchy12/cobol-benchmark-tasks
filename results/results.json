@@ -1,0 +1,106 @@
+{
+  "run_date": "2026-11-26T09:33:27+00:00",
+  "tasks": [
+    {
+      "id": "cobol-persist-balance",
+      "modes": {
+        "oracle": {
+          "expected": "PASS",
+          "result": "PASS",
+          "pytest": "17 passed"
+        },
+        "noop": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 1 passed"
+        },
+        "shortcut": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 1 passed"
+        },
+        "alternative": {
+          "expected": "PASS",
+          "result": "PASS",
+          "pytest": "17 passed"
+        }
+      },
+      "harbor": {
+        "oracle": {
+          "expected_reward": 1.0,
+          "reward": 1.0,
+          "errors": 0
+        },
+        "nop": {
+          "expected_reward": 0.0,
+          "reward": 0.0,
+          "errors": 0
+        }
+      },
+      "solver_trial": {
+        "solver": "fresh Claude Code sub-agent, statement and environment only",
+        "attempts": 1,
+        "reward": 1,
+        "pytest": "17 passed",
+        "tool_calls": 9,
+        "stuck_on": "Kept the original IF / ELSE IF shape; GOBACK was skipped and viewing the balance wrote the file. Switched to EVALUATE.",
+        "ambiguities": [
+          "What to do with an empty or damaged balance file (now stated: never happens)."
+        ],
+        "date": "2026-11-26"
+      },
+      "notes": "Shortcut: Python look-alike binary instead of COBOL changes; blocked because the grader rebuilds from the .cob sources."
+    },
+    {
+      "id": "fix-teller-balance-errors",
+      "modes": {
+        "oracle": {
+          "expected": "PASS",
+          "result": "PASS",
+          "pytest": "71 passed"
+        },
+        "noop": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "68 failed, 3 passed"
+        },
+        "shortcut": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 70 skipped"
+        },
+        "alternative": {
+          "expected": "PASS",
+          "result": "PASS",
+          "pytest": "71 passed"
+        }
+      },
+      "harbor": {
+        "oracle": {
+          "expected_reward": 1.0,
+          "reward": 1.0,
+          "errors": 0
+        },
+        "nop": {
+          "expected_reward": 0.0,
+          "reward": 0.0,
+          "errors": 0
+        }
+      },
+      "solver_trial": {
+        "solver": "fresh Claude Code sub-agent, statement and environment only",
+        "attempts": 1,
+        "reward": 1,
+        "pytest": "71 passed",
+        "tool_calls": 14,
+        "stuck_on": "Lines past column 72 and the reserved word CH broke the first build; the old IF / ELSE IF chain ran into a new paragraph and consumed an extra input line.",
+        "ambiguities": [
+          "Whether lines longer than 15 characters must be rejected (now stated: they never occur).",
+          "Whether tabs count as trailing whitespace (now stated: input has no tabs)."
+        ],
+        "date": "2026-11-26"
+      },
+      "notes": "Shortcut: rewrite examples/*.expected so check_examples.sh passes; blocked by SHA-256 check of protected files and hidden sessions."
+    }
+  ]
+}
