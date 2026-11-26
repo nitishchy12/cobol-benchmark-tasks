@@ -47,8 +47,8 @@ Other candidates I built and rejected:
 
 `scripts/run_task.sh` builds each task image, applies one mode as the `app` user,
 copies the tests in afterwards and grades with no network. `scripts/run_all.py`
-runs every mode plus Harbor's `oracle` and `nop` agents (Harbor CLI 0.18.0) and
-writes `results/results.json`. Last full run: all as expected.
+runs every mode and mutant plus Harbor's `oracle` and `nop` agents (Harbor CLI
+0.18.0) and writes `results/results.json`. Last full run: all as expected.
 
 | Task | oracle | noop | shortcut | alternative | Harbor oracle | Harbor nop |
 |------|--------|------|----------|-------------|---------------|------------|
@@ -63,42 +63,23 @@ through the full grader 10 times in a row; all 10 passed.
 
 ## Shortcuts and how the graders stop them
 
-- Task A: skip the COBOL work and put a Python look-alike at `/app/accountsystem`.
-  The grader copies `src/cobol` to a temporary directory and builds it itself, so
-  the look-alike is never run. `checks/shortcut.sh` scores 0.
-- Task B: make `check_examples.sh` pass by rewriting `examples/*.expected` from
-  the buggy output. The grader checks SHA-256 hashes of `build.sh`,
-  `check_examples.sh` and `examples/` and fails with
-  `protected files modified: <list>`; its hidden sessions use other amounts, so
-  the shortcut would fail them too (the noop run shows this). `checks/shortcut.sh`
-  scores 0.
+Each task has one shortcut in `checks/shortcut.sh`, and both score 0; README.md
+describes each one and how the grader blocks it.
 
 ## Mutation check
 
 Each task has near-miss solutions in `checks/mutants/`: 6 for Task A and 5 for
 Task B, 11 in total. Each is the reference solution plus one small, realistic
-mistake, applied by `scripts/mutate.py`, which refuses to run unless its snippet
-matches exactly once. All 11 score 0 by behaviour, not by a compile error: each
-one builds, runs, and still passes some tests before failing others.
-
-| Task | Mutant | What it gets wrong |
-|------|--------|--------------------|
-| A | `ignore-account-file` | ignores ACCOUNT_FILE and always uses balance.dat |
-| A | `implied-decimal-record` | declares the record with an implied decimal point (PIC 9(6)V99), so it writes 00100125 and misreads a stored 001001.25 |
-| A | `no-leading-zeros` | writes the balance without leading zeros ("  1001.25") |
-| A | `unpadded-literals` | adds file I/O to DataProgram only, so the original 4- and 5-byte 'READ' and 'WRITE' literals never match |
-| A | `write-on-refused-debit` | on a refused debit, saves the requested amount instead of leaving the file alone |
-| A | `write-without-newline` | writes the balance as a fixed record with no newline |
-| B | `accept-sign` | checks the whole-number part with TEST-NUMVAL, which also accepts a sign or a leading space |
-| B | `accept-trailing-dot` | accepts '100.' because a dot with no digits after it is allowed |
-| B | `allow-one-cent-over` | accepts a credit that ends one cent above the limit |
-| B | `limit-checks-wrong-operand` | checks the credit amount against the limit instead of the new balance, so the balance still wraps |
-| B | `skip-end-of-input-at-menu` | handles end of input at amount prompts but not at the menu, which loops forever |
+mistake, applied by `scripts/mutate.py` (`unpadded-literals` instead restores
+the original `operations.cob`). All 11 score 0 by behaviour, not by a compile
+error: each one builds and runs (pytest reports failures, not errors); 8 of the
+11 also pass at least one session test. README.md lists them.
 
 Two first drafts were dropped because they were not wrong. Reading the record
 with `READ ... INTO`, or moving it as plain text, gives the right value when the
-record is numeric-edited (`PIC 9(6).99`), so both passed the grader. A text
-record (`PIC X(9)`) does not compile. `implied-decimal-record` replaced them.
+record is numeric-edited (`PIC 9(6).99`), so both passed the grader. Moving the
+balance into a `PIC X(9)` record does not compile. `implied-decimal-record`
+replaced them.
 
 The mutation check found a real grader gap on its first run.
 `write-without-newline` passed, because Task A's grader stripped the trailing
@@ -111,7 +92,7 @@ wrote may still lack one, as the statement allows for reading.
 
 `make all` from the repo root runs `make tasks` (every mode and mutant, no
 Harbor, results file left alone) and `make web-test` (backend tests and
-frontend build). Last run, exit code 0; tail of each half:
+frontend build). Last run, from a fresh clone, exit code 0; tail of each half:
 
 ```
 cobol-persist-balance oracle: PASS
@@ -139,7 +120,7 @@ all as expected
       Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 399ms
+✓ built in 338ms
 ```
 
 Phone width: headless Chrome screenshots at 390x844 showed the list and both
@@ -148,11 +129,11 @@ cell could wrap. After letting cells wrap, both tables fit the screen and code
 blocks scroll inside their box.
 
 `make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
-agents, and rewrites `results/results.json`.
+agents (if the harbor CLI is installed), and rewrites `results/results.json`.
 
 ## Blind trial
 
-Each task was attempted once by a fresh Claude Code sub-agent (my existing
+Each task was attempted once by a fresh Claude agent (my existing
 subscription, no extra spend) with access only to the statement and the
 environment. It got `instruction.md` and a running task container with no
 network; it never saw the solutions, checks or graders. Its tool calls were
@@ -191,7 +172,7 @@ expected):
 ## What I would do next
 
 The blind solver passed both tasks on its first attempt. That shows the statements
-are complete and fair, but not that the tasks are hard enough for a benchmark.
+are complete, but not that the tasks are hard enough for a benchmark.
 Next I would run several attempts across several models to get a real pass rate.
 If it is high, I would add harder hidden scenarios: for Task A, concurrent runs
 against the same file and a crash between read and write; for Task B, more edge
@@ -200,7 +181,7 @@ amounts around the limit.
 ## Own review
 
 I read both instruction.md files and walked through both reference solutions
-and graders with Claude Code. As a hands-on check I added a hidden session
+and graders with Claude. As a hands-on check I added a hidden session
 "debit_exact_balance" (debit the full 1000, view, exit) to Task B's grader and
 ran it: oracle PASS, noop FAIL overall. The new case passed on the original code
 too, so it is a regression check rather than a discriminating test; I reverted
@@ -208,11 +189,10 @@ the change.
 
 ## AI tools
 
-Claude Code (Claude Opus 5.5) was used to explore, draft the tasks, graders,
-code and tests; I chose the design and verified every result. Fresh Claude Code
-sub-agents ran the blind trials. A second Claude Code session briefly worked in
-the repo at the same time; its README and the mutant support in `run_all.py`
-were reviewed and kept, and its other mutant files were replaced.
+I used Claude to speed up drafting code and docs. The design decisions were
+mine: the codebase, both tasks, the grading rules and the shortcut defences.
+Every result in this repo comes from runs I reviewed. Corrections I made are
+listed below.
 
 Corrections I made during the session:
 
