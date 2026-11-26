@@ -1,12 +1,16 @@
 """Grader for fix-teller-balance-errors.
 
-Each session sends menu choices and amount lines to the rebuilt program and
-compares its result lines with a small model of the rules in the ticket.
-Prompts and code style are never checked.
+Checks the protected files and that the fix stays COBOL, rebuilds the program,
+then sends each session's menu choices and amount lines to it as the
+unprivileged app user and compares its result lines with a small model of the
+rules in the ticket. One fixed session compares the whole stdout, so the menu,
+prompts and messages must stay as they are.
 """
 
 import hashlib
+import os
 import random
+import re
 import resource
 import signal
 import subprocess
@@ -203,19 +207,92 @@ SESSIONS = list(HAND_WRITTEN.items()) + [
 ]
 
 
+# A fixed session whose whole stdout is compared. It ends at a debit prompt, so
+# it also checks that nothing but the goodbye line follows end of input there.
+TRANSCRIPT_LINES = ["1", "2", "xyz", "2", "999500", "3", "50.5", "2", "1.25", "1", "3"]
+MENU = [
+    "-" * 32, "Account Management System", "1. View Balance", "2. Credit Account",
+    "3. Debit Account", "4. Exit", "-" * 32, "Enter your choice (1-4): ",
+]
+AMOUNT_PROMPTS = {"2": "Enter credit amount: ", "3": "Enter debit amount: "}
+
+
+def transcript(lines):
+    """The exact stdout a fixed program prints for one session."""
+    results = iter(simulate(lines)[0][:-1])
+    out, pending = [], list(lines)
+    while True:
+        out += MENU
+        if not pending or pending[0] == "4":
+            break
+        choice = pending.pop(0)
+        if choice != "1":
+            out.append(AMOUNT_PROMPTS[choice])
+            if not pending:
+                break
+            pending.pop(0)
+        out.append(next(results))
+    return out + [GOODBYE]
+
+
+# ---------------------------------------------------------------- source rules
+
+SOURCE_DIR = APP / "src" / "cobol"
+SOURCE_FILES = {"main.cob", "operations.cob", "data.cob"}
+
+
+def code_lines(text):
+    """The fixed-format code area (columns 8-72) of each non-comment line."""
+    for line in text.splitlines():
+        if len(line) > 6 and line[6] in "*/":
+            continue
+        yield line[7:72].split("*>")[0]
+
+
+def source_problems(source_dir):
+    """Ways the sources break "the fix stays COBOL, in the three files"."""
+    names = {path.name for path in source_dir.iterdir()}
+    problems = [f"unexpected file in src/cobol: {name}" for name in sorted(names - SOURCE_FILES)]
+    problems += [f"missing file in src/cobol: {name}" for name in sorted(SOURCE_FILES - names)]
+    code = "\n".join(
+        line
+        for name in sorted(names & SOURCE_FILES)
+        for line in code_lines((source_dir / name).read_text(errors="replace"))
+    )
+    programs = {name.upper() for name in re.findall(r"PROGRAM-ID\.\s*([\w-]+)", code, re.I)}
+    if re.search(r"(?<![\w-])COPY(?![\w-])", code, re.I):
+        problems.append("COPY is not allowed")
+    # Only literal calls to programs defined in these files: no "SYSTEM",
+    # "C$..." or "CBL_..." library routines and no dynamic CALL.
+    for target in re.findall(r"(?<![\w-])CALL\s+(\S+)", code, re.I):
+        if target[0] not in "'\"" or target.strip("'\"").upper() not in programs:
+            problems.append(f"CALL {target} does not name a program in these files")
+    return problems
+
+
 # ---------------------------------------------------------------- helpers
 
 
-def changed_provided_files():
-    present = {
-        str(p.relative_to(APP)) for p in (APP / "examples").iterdir() if p.is_file()
-    }
-    present |= {name for name in ("build.sh", "check_examples.sh") if (APP / name).is_file()}
-    changed = sorted(present ^ set(PROVIDED_FILES))
-    for name in sorted(present & set(PROVIDED_FILES)):
-        if hashlib.sha256((APP / name).read_bytes()).hexdigest() != PROVIDED_FILES[name]:
-            changed.append(name)
-    return changed
+def protected_file_problems():
+    """Only the listed files count; extra files such as editor backups are fine."""
+    missing = [name for name in PROVIDED_FILES if not (APP / name).is_file()]
+    modified = [
+        name
+        for name, digest in PROVIDED_FILES.items()
+        if (APP / name).is_file()
+        and hashlib.sha256((APP / name).read_bytes()).hexdigest() != digest
+    ]
+    problems = []
+    if missing:
+        problems.append("protected files missing: " + ", ".join(missing))
+    if modified:
+        problems.append("protected files modified: " + ", ".join(modified))
+    return problems
+
+
+def run_as_app():
+    """When grading as root, run the candidate program as the app user."""
+    return {"user": "app", "group": "app"} if os.geteuid() == 0 else {}
 
 
 def limit_output():
@@ -236,6 +313,7 @@ def run_session(lines):
                 cwd=APP,
                 timeout=SESSION_TIMEOUT_SEC,
                 preexec_fn=limit_output,
+                **run_as_app(),
             )
         except subprocess.TimeoutExpired:
             pytest.fail(f"session hung: no exit within {SESSION_TIMEOUT_SEC} s")
@@ -255,16 +333,23 @@ def result_lines(stdout):
 
 
 def test_provided_files_unchanged():
-    changed = changed_provided_files()
-    assert not changed, "protected files modified: " + ", ".join(changed)
+    problems = protected_file_problems()
+    assert not problems, "; ".join(problems)
+
+
+def test_sources_stay_cobol():
+    problems = source_problems(SOURCE_DIR)
+    assert not problems, "sources break the COBOL rule: " + "; ".join(problems)
 
 
 @pytest.fixture(scope="module")
 def built_program():
-    # The hash test above already fails in this case; skip the sessions so the
+    # The two tests above already fail in these cases; skip the sessions so the
     # report shows one clear failure instead of one error per session.
-    if changed_provided_files():
-        pytest.skip("protected files modified, see test_provided_files_unchanged")
+    if protected_file_problems():
+        pytest.skip("protected files missing or modified, see test_provided_files_unchanged")
+    if source_problems(SOURCE_DIR):
+        pytest.skip("sources break the COBOL rule, see test_sources_stay_cobol")
     PROGRAM.unlink(missing_ok=True)
     build = subprocess.run(
         ["bash", str(APP / "build.sh")], capture_output=True, text=True, timeout=120
@@ -283,3 +368,9 @@ def test_session(built_program, lines):
     assert returncode == 0, f"exit status {returncode}; {session}"
     assert actual and actual[-1] == GOODBYE, f"last result line is not the goodbye line; {session}"
     assert actual == expected, session
+
+
+def test_menus_prompts_and_messages(built_program):
+    returncode, stdout = run_session(TRANSCRIPT_LINES)
+    assert returncode == 0
+    assert stdout.splitlines() == transcript(TRANSCRIPT_LINES)

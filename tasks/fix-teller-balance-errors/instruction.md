@@ -18,13 +18,13 @@ An amount is one or more digits, optionally followed by a dot and one or two dig
 - Invalid amount on a credit or a debit: print `Invalid amount.` and leave the balance unchanged.
 - A credit that would take the balance above 999999.99: print `Credit rejected: balance limit exceeded.` and leave the balance unchanged. A credit that brings the balance to exactly 999999.99 is accepted.
 - A debit larger than the balance keeps the existing message `Insufficient funds for this debit.`
-- When input ends at any prompt (the menu or an amount), print `Exiting the program. Goodbye!` and exit with status 0. An operation whose amount was never entered is not applied.
+- When input ends at any prompt (the menu or an amount), print `Exiting the program. Goodbye!` and exit with status 0. An operation whose amount was never entered is not applied, and nothing else is printed.
 - Everything else stays as it is: the menu, the prompts, the existing messages and the balance format (for example `001100.50`). Menu choices are always 1, 2, 3 or 4, and every input line ends with a newline.
 - Each session must finish within 5 seconds.
 
 ## Building and checking
 
-Build with `/app/build.sh`; it produces `/app/accountsystem`. Do not change `build.sh`, `check_examples.sh` or anything in `examples/`. The program is rebuilt with `build.sh` before it is checked, and those files are compared against the originals.
+Build with `/app/build.sh`; it produces `/app/accountsystem`. Do not change `build.sh`, `check_examples.sh` or anything in `examples/`. The program is rebuilt with `build.sh` before it is checked, and those files are compared against the originals. The fix stays in COBOL, in the three existing source files: no other files go in `src/cobol`, there is no `COPY`, and `CALL` only names programs defined in those files (so no `CALL "SYSTEM"` or other library routines).
 
 `examples/` has three sample sessions: `<name>.in` is the stdin and `<name>.expected` is the full stdout of a fixed program. `/app/check_examples.sh` builds the program, runs each sample and prints PASS or FAIL for it. To run one by hand:
 
