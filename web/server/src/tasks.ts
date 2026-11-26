@@ -25,11 +25,23 @@ interface RawResultsFile {
   tasks: RawTaskResults[];
 }
 
+interface ModeResult {
+  expected: string;
+  result: string;
+  pytest: string;
+}
+
+// A mutant or an extra shortcut check.
+interface DescribedResult extends ModeResult {
+  description: string;
+}
+
 interface RawTaskResults {
   id: string;
-  modes: Record<string, { expected: string; result: string; pytest: string }>;
-  mutants?: Record<string, { expected: string; result: string; pytest: string; description: string }>;
-  harbor?: Record<string, { expected_reward: number; reward: number; errors: number }>;
+  modes: Record<string, ModeResult>;
+  mutants?: Record<string, DescribedResult>;
+  checks?: Record<string, DescribedResult>;
+  harbor?: Record<string, { expected_reward: number; reward: number | null; errors: number | null }>;
   solver_trial?: {
     solver: string;
     attempts: number;
@@ -48,6 +60,38 @@ export interface TaskSummary {
   title: string;
   type: string;
   difficulty: string;
+}
+
+// The API response types. web/client/src/api.ts holds the same shapes for the
+// browser; keep the two in step (web/API.md documents them).
+export interface TaskResults {
+  runDate: string;
+  modes: Record<string, ModeResult>;
+  mutants: Record<string, DescribedResult> | null;
+  checks: Record<string, DescribedResult> | null;
+  harbor: Record<string, { expectedReward: number; reward: number | null; errors: number | null }> | null;
+  solverTrial: {
+    solver: string;
+    attempts: number;
+    reward: number;
+    pytest: string;
+    toolCalls: number;
+    stuckOn: string;
+    ambiguities: string[];
+    date: string;
+  } | null;
+  notes: string | null;
+}
+
+export interface TaskDetail extends TaskSummary {
+  category: string;
+  tags: string[];
+  environment: string;
+  difficultyNote: string;
+  expertMinutes: number;
+  juniorMinutes: number;
+  statement: string;
+  results: TaskResults | null;
 }
 
 function isNotFound(error: unknown): boolean {
@@ -86,7 +130,7 @@ export async function listTasks(repoRoot: string): Promise<TaskSummary[]> {
 }
 
 // The caller must validate the id with isValidTaskId first.
-export async function getTask(repoRoot: string, id: string) {
+export async function getTask(repoRoot: string, id: string): Promise<TaskDetail | null> {
   const meta = await readMetadata(repoRoot, id);
   if (!meta) return null;
   const statement = await readFile(path.join(repoRoot, "tasks", id, "instruction.md"), "utf8");
@@ -107,7 +151,7 @@ export async function getTask(repoRoot: string, id: string) {
   };
 }
 
-async function readResults(repoRoot: string, id: string) {
+async function readResults(repoRoot: string, id: string): Promise<TaskResults | null> {
   const text = await readOptional(path.join(repoRoot, "results", "results.json"));
   if (text === null) return null;
   const file = JSON.parse(text) as RawResultsFile;
@@ -119,6 +163,7 @@ async function readResults(repoRoot: string, id: string) {
     runDate: file.run_date,
     modes: entry.modes,
     mutants: entry.mutants ?? null,
+    checks: entry.checks ?? null,
     harbor: entry.harbor
       ? Object.fromEntries(
           Object.entries(entry.harbor).map(([name, run]) => [

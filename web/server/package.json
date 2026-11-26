@@ -2,6 +2,9 @@
   "name": "adzzat-task-page-server",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
