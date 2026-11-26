@@ -25,4 +25,3 @@ COPY --chown=app:app src/ /app/src/
 COPY --chown=app:app build.sh check_examples.sh /app/
 COPY --chown=app:app examples/ /app/examples/
 RUN chmod 755 /app/build.sh /app/check_examples.sh
-USER app

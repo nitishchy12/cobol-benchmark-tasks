@@ -22,4 +22,3 @@ RUN useradd --create-home --shell /bin/bash app \
  && install -d -o app -g app /app
 WORKDIR /app
 COPY --chown=app:app src/ /app/src/
-USER app
