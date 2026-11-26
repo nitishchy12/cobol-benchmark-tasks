@@ -1,6 +1,6 @@
 # One-command checks. All targets work from a fresh clone.
 #
-#   make tasks     every mode and every mutant for both tasks (needs Docker)
+#   make tasks     every mode, mutant and shortcut check for both tasks (needs Docker)
 #   make web-test  backend tests and frontend build (needs Node.js and npm)
 #   make all       both of the above
 #   make results   like make tasks, plus Harbor's oracle and nop agents if the

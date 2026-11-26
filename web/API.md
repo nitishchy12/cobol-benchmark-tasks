@@ -30,7 +30,7 @@ Tasks are sorted by id.
   "category": "software-engineering",
   "difficulty": "medium",
   "tags": ["cobol", "gnucobol", "file-io"],
-  "environment": "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; graded with no network",
+  "environment": "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; no network",
   "difficultyNote": "Anyone who has written GnuCOBOL file I/O ...",
   "expertMinutes": 30,
   "juniorMinutes": 150,
@@ -63,7 +63,7 @@ Tasks are sorted by id.
       "solver": "A fresh Claude agent, statement and environment only",
       "attempts": 1,
       "reward": 1,
-      "pytest": "17 passed",
+      "pytest": "17 passed (before the last grader changes; 18 tests now)",
       "toolCalls": 9,
       "stuckOn": "Kept the original IF / ELSE IF shape; GOBACK was skipped and viewing the balance wrote the file. Switched to EVALUATE.",
       "ambiguities": ["What to do with an empty or damaged balance file (now stated: never happens)."],
@@ -76,7 +76,7 @@ Tasks are sorted by id.
 
 `statement` and `difficultyNote` are shortened above. `results` is `null` when
 `results/results.json` is missing or has no entry for the task. Inside it,
-`mutants`, `harbor`, `solverTrial` and `notes` are `null` when absent.
+`mutants`, `checks`, `harbor`, `solverTrial` and `notes` are `null` when absent.
 
 ## Errors
 
