@@ -171,6 +171,11 @@ table.results td {
   border: 1px solid var(--line);
   padding: 0.4rem 0.6rem;
   text-align: left;
+  vertical-align: top;
+}
+
+/* Headers stay on one line; cells wrap so the tables fit a phone screen. */
+table.results th {
   white-space: nowrap;
 }
 
