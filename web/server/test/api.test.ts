@@ -47,9 +47,10 @@ describe("GET /api/tasks/:id", () => {
   });
 
   it("reports every mutant as failing the grader", async () => {
-    for (const id of ["cobol-persist-balance", "fix-teller-balance-errors"]) {
+    const expectedCounts = { "cobol-persist-balance": 6, "fix-teller-balance-errors": 5 };
+    for (const [id, count] of Object.entries(expectedCounts)) {
       const { mutants } = (await request(app).get(`/api/tasks/${id}`).expect(200)).body.results;
-      expect(Object.keys(mutants).length).toBeGreaterThanOrEqual(4);
+      expect(Object.keys(mutants)).toHaveLength(count);
       for (const mutant of Object.values(mutants) as { result: string }[]) {
         expect(mutant.result).toBe("FAIL");
       }
