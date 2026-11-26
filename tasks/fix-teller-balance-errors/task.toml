@@ -1,0 +1,31 @@
+schema_version = "1.3"
+
+[task]
+name = "adzzat/fix-teller-balance-errors"
+description = "Fix a GnuCOBOL teller program so it rejects bad amounts, enforces the balance limit and exits when input ends."
+authors = [{ name = "Nitish Kumar Choudhary" }]
+keywords = ["cobol", "gnucobol", "input-validation", "debugging"]
+
+[metadata]
+title = "Fix teller balance errors in a COBOL account program"
+type = "outcome-driven"
+category = "debugging"
+difficulty = "medium"
+tags = ["cobol", "gnucobol", "input-validation"]
+expert_time_estimate_min = 45
+junior_time_estimate_min = 180
+environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, app in /app, built with /app/build.sh, sample sessions in /app/examples/"
+difficulty_note = """A developer who has written some COBOL, or who is comfortable reading an unfamiliar language and testing it from the shell, can solve this in about an hour. The program is small, but the numeric input field silently truncates and drops signs, so the amount has to be read as text and checked against an exact format before it is used. End of input has to be handled at two different prompts, and the credit limit check must not overflow the balance field. Fixed-format column rules and the lack of a regex make the validation fiddly."""
+
+[verifier]
+timeout_sec = 300.0
+network_mode = "no-network"
+
+[agent]
+timeout_sec = 1800.0
+user = "app"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 1024
