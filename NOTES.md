@@ -204,6 +204,12 @@ solutions.
 
 ## AI tools
 
+Claude Code (Claude Opus 5.5) was used to explore, draft the tasks, graders,
+code and tests; I chose the design and verified every result. Fresh Claude Code
+sub-agents ran the blind trials. A second Claude Code session briefly worked in
+the repo at the same time; its README and the mutant support in `run_all.py`
+were reviewed and kept, and its other mutant files were replaced.
+
 Corrections I made during the session:
 
 - Keep `.claude/` out of the repo through `.git/info/exclude`, not `.gitignore`.
