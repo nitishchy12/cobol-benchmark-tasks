@@ -27,7 +27,7 @@ tasks/<task-id>/
                           Task B's also holds build.sh, check_examples.sh, examples/
   tests/                  the grader: test_outputs.py and test.sh
   solution/solve.sh       reference solution, never shipped into the agent image
-  checks/alternative.sh   a second, independent solution
+  checks/alternative.sh   a second solution with a different design
   checks/shortcut.sh      an attempt to pass without doing the work
   checks/<name>.sh        three more shortcut attempts: hijack-pytest, plant-reward, shell-out
   checks/mutants/*.sh     the reference solution with one small mistake each
@@ -119,8 +119,8 @@ both endpoints and every error case.
   estimates, and the recorded verification results.
 
 The detail view shows the statement, environment, difficulty note and time
-estimates, plus the verification results: the mode table, the mutants table, the
-Harbor rewards and the blind solver trial.
+estimates, plus the verification results: the mode table, the shortcut checks
+table, the mutants table, the Harbor rewards and the blind solver trial.
 
 ## How the graders resist shortcuts
 
@@ -135,7 +135,8 @@ Every shortcut below is a script in `checks/`, and each one scores 0.
 | `shell-out`: a `main.cob` that `CALL`s `"SYSTEM"` to run a Python look-alike | both | the grader rejects sources with a `CALL` that does not name a program in the three files, any `COPY`, or extra files in `src/cobol` |
 
 The agent phase has no network in Harbor, so the agent cannot download
-anything during the task either.
+anything during the task; only model API hosts allowed with
+`--allow-agent-host` are reachable.
 
 ## Mutation check
 
@@ -161,8 +162,9 @@ catch close misses and not only obvious ones.
 
 ## Limits
 
-Each task was attempted once by a fresh Claude agent (on a subscription I
-already had, so no added cost) that saw only the statement and the container.
+Each task was attempted once by a fresh Claude agent (a paid subscription I
+already had; I did not run a free agent) that saw only the statement and the
+container.
 Both passed the real grader on the first attempt. That shows the statements are
 complete and the graders accept more than one implementation; it does not
 establish a pass rate or a difficulty level. The time estimates in `task.toml`
@@ -174,6 +176,6 @@ would do next.
 
 My work in this repo is MIT (`LICENSE`): the task designs, statements, graders,
 shortcut and mutant checks, Docker packaging, scripts and page. The three
-upstream `.cob` files are GitHub, Inc.'s, MIT, vendored unchanged (with
-byte-identical copies in `tasks/*/environment/src/cobol/`); licence and
-provenance are in `vendor/accounting-cobol/`.
+upstream `.cob` files are Copyright (c) GitHub, Inc., MIT, and vendored
+unchanged (with byte-identical copies in `tasks/*/environment/src/cobol/`);
+licence and provenance are in `vendor/accounting-cobol/`.
