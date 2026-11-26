@@ -1,9 +1,9 @@
 """Grader for fix-teller-balance-errors.
 
-Copies build.sh, the examples and the sources from /app to a root-owned
-directory first; checks the protected files and that the fix stays COBOL on that
-copy, builds it there, and runs only that build, as the unprivileged app user
-which may not start other processes. Each session's result lines are compared
+Copies build.sh, check_examples.sh, the examples and the sources from /app to
+a root-owned directory first; checks the protected files and that the fix stays
+COBOL on that copy, builds it there, and runs only that build, as the
+unprivileged app user which may not start other processes. Each session's result lines are compared
 with a small model of the rules in the ticket. One fixed session compares the whole stdout, so the menu,
 prompts and messages must stay as they are.
 """
