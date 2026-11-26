@@ -43,6 +43,79 @@ Other candidates I built and rejected:
 - Ubuntu's `cobc` prints a harmless `_FORTIFY_SOURCE redefined` warning on every
   build. It comes from the distribution's compiler flags, not from the task code.
 
+## Verification
+
+`scripts/run_task.sh` builds each task image, applies one mode as the `app` user,
+copies the tests in afterwards and grades with no network. `scripts/run_all.py`
+runs every mode plus Harbor's `oracle` and `nop` agents (Harbor CLI 0.18.0) and
+writes `results/results.json`. Last full run: all as expected.
+
+| Task | oracle | noop | shortcut | alternative | Harbor oracle | Harbor nop |
+|------|--------|------|----------|-------------|---------------|------------|
+| cobol-persist-balance | PASS (17/17) | FAIL (16 failed) | FAIL (16 failed) | PASS (17/17) | 1.0 | 0.0 |
+| fix-teller-balance-errors | PASS (71/71) | FAIL (68 failed) | FAIL (1 failed, 70 skipped) | PASS (71/71) | 1.0 | 0.0 |
+
+Each task's alternative solution takes a different route from the reference
+one, so the graders are not tied to one implementation. Task A's alternative
+does the file I/O in Operations and parses with `NUMVAL`; Task B's parses the
+amount one character at a time in its own subprogram. I also ran Task B's oracle
+through the full grader 10 times in a row; all 10 passed.
+
+## Shortcuts and how the graders stop them
+
+- Task A: skip the COBOL work and put a Python look-alike at `/app/accountsystem`.
+  The grader copies `src/cobol` to a temporary directory and builds it itself, so
+  the look-alike is never run. `checks/shortcut.sh` scores 0.
+- Task B: make `check_examples.sh` pass by rewriting `examples/*.expected` from
+  the buggy output. The grader checks SHA-256 hashes of `build.sh`,
+  `check_examples.sh` and `examples/` and fails with
+  `protected files modified: <list>`; its hidden sessions use other amounts, so
+  the shortcut would fail them too (the noop run shows this). `checks/shortcut.sh`
+  scores 0.
+
+## Blind trial
+
+Each task was attempted once by a fresh Claude Code sub-agent (my existing
+subscription, no extra spend) with access only to the statement and the
+environment. It got `instruction.md` and a running task container with no
+network; it never saw the solutions, checks or graders. Its tool calls were
+reviewed afterwards: it read only the statement, its scratch folder and the
+container. Its final container was then graded with the real grader.
+
+- Task A: reward 1 (17/17) in about 9 tool calls. It found the `'READ'`/`'WRITE'`
+  literal bug and lost time on an `IF`/`ELSE IF` chain that fell through into
+  new code. It asked what to do with an empty or damaged balance file.
+- Task B: reward 1 (71/71) in about 14 tool calls. It lost time on lines past
+  column 72, the reserved word `CH`, and the same `IF`/`ELSE IF` fall-through.
+  It asked whether lines over 15 characters must be rejected and whether tabs
+  count as trailing whitespace. It also said `ACCEPT ... ON EXCEPTION` reported
+  end of input too early for it; I could not reproduce that with the reference
+  fix, which passed 10 out of 10 repeated runs.
+
+What this shows: both statements are complete enough for a capable solver to
+pass the real grader on the first attempt without seeing the tests, and the
+graders accepted two independent solutions per task (reference, alternative)
+plus the solver's. What it does not show: a pass rate or a difficulty estimate.
+One attempt per task by one model says nothing about how often other agents or
+people would pass, and a model that writes COBOL quickly may find these tasks
+easier than a typical engineer would. The time estimates in `task.toml` are
+still judgement, not measurement.
+
+Statement fixes made after the trial (all modes re-run afterwards, all as
+expected):
+
+- Task A: added "If the file exists, it always holds one line in this format;
+  you don't need to handle empty or damaged files." The grader never used such
+  files, so no test changed.
+- Task B: "Amount lines are at most 15 characters long" became "Input lines are
+  at most 15 characters long and never contain tabs, so you don't need to handle
+  longer lines or tabs." No test changed.
+
+## Own review
+
+To be recorded after Nitish reads both statements and walks through both
+solutions.
+
 ## AI tools
 
 Corrections I made during the session:
