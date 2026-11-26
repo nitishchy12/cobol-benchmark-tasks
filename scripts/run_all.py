@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Run every mode for every task, plus Harbor's oracle and nop agents, and
-write the outcome to results/results.json.
+"""Run every mode and every mutant for every task, plus Harbor's oracle and
+nop agents, and write the outcome to results/results.json.
 
-Usage: python3 scripts/run_all.py [--no-harbor]
+Usage: python3 scripts/run_all.py [--no-harbor] [--no-write]
+
+--no-write checks everything but leaves results/results.json alone.
 
 Hand-written fields in results.json ("solver_trial", "notes") are kept.
 """
@@ -22,16 +24,32 @@ HARBOR_AGENTS = {"oracle": 1.0, "nop": 0.0}
 KEPT_FIELDS = ("solver_trial", "notes")
 
 
-def run_mode(task_id, mode):
+def mutant_names(task_id):
+    mutants = ROOT / "tasks" / task_id / "checks" / "mutants"
+    return sorted(p.stem for p in mutants.glob("*.sh")) if mutants.is_dir() else []
+
+
+def describe(script):
+    # Second line of a mutant script: "# Mutant: <what it gets wrong>."
+    for line in script.read_text().splitlines()[1:3]:
+        if line.startswith("#"):
+            return line.lstrip("# ").removeprefix("Mutant: ").strip()
+    return ""
+
+
+def run_mode(task_id, mode, expected=None):
     proc = subprocess.run(
         [str(ROOT / "scripts" / "run_task.sh"), task_id, mode],
         capture_output=True, text=True,
     )
+    if proc.returncode == 2:
+        # Usage or Docker error: never count it as an expected FAIL.
+        sys.exit(f"run_task.sh {task_id} {mode} failed to run:\n{proc.stderr}")
     lines = proc.stdout.strip().splitlines()
     result = "PASS" if lines and lines[-1].endswith("PASS (reward 1)") else "FAIL"
     log = ROOT / "runs" / task_id / mode / "pytest.log"
     summary = pytest_summary(log.read_text()) if log.exists() else "no pytest log"
-    return {"expected": EXPECTED[mode], "result": result, "pytest": summary}
+    return {"expected": expected or EXPECTED[mode], "result": result, "pytest": summary}
 
 
 def pytest_summary(log_text):
@@ -78,6 +96,14 @@ def main():
         for mode in EXPECTED:
             entry["modes"][mode] = run_mode(task_id, mode)
             print(f"{task_id} {mode}: {entry['modes'][mode]['result']}")
+        entry["mutants"] = {}
+        for name in mutant_names(task_id):
+            outcome = run_mode(task_id, f"mutant/{name}", expected="FAIL")
+            outcome["description"] = describe(
+                ROOT / "tasks" / task_id / "checks" / "mutants" / f"{name}.sh"
+            )
+            entry["mutants"][name] = outcome
+            print(f"{task_id} mutant/{name}: {outcome['result']}")
         if use_harbor:
             entry["harbor"] = {agent: run_harbor(task_id, agent) for agent in HARBOR_AGENTS}
             for agent, outcome in entry["harbor"].items():
@@ -87,17 +113,21 @@ def main():
                 entry[field] = previous[task_id][field]
         tasks.append(entry)
 
-    RESULTS.parent.mkdir(exist_ok=True)
-    run_date = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    RESULTS.write_text(json.dumps({"run_date": run_date, "tasks": tasks}, indent=2) + "\n")
+    if "--no-write" not in sys.argv:
+        RESULTS.parent.mkdir(exist_ok=True)
+        run_date = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        RESULTS.write_text(json.dumps({"run_date": run_date, "tasks": tasks}, indent=2) + "\n")
 
     all_ok = all(
-        m["result"] == m["expected"] for t in tasks for m in t["modes"].values()
+        m["result"] == m["expected"]
+        for t in tasks
+        for group in ("modes", "mutants")
+        for m in t.get(group, {}).values()
     ) and all(
         h["reward"] == h["expected_reward"] and h["errors"] == 0
         for t in tasks for h in t.get("harbor", {}).values()
     )
-    print(f"wrote {RESULTS.relative_to(ROOT)}: {'all as expected' if all_ok else 'MISMATCH'}")
+    print("all as expected" if all_ok else "MISMATCH")
     return 0 if all_ok else 1
 
 
