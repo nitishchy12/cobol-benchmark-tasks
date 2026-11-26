@@ -14,7 +14,7 @@ difficulty = "medium"
 tags = ["cobol", "gnucobol", "file-io"]
 expert_time_estimate_min = 30
 junior_time_estimate_min = 150
-environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; no network"
+environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; graded with no network"
 difficulty_note = """Anyone who has written GnuCOBOL file I/O can do this in about half an hour; someone new to COBOL needs a few hours with the GnuCOBOL manual. The file handling itself is short: a dynamic ASSIGN, an environment lookup, one read and one write. The hard part is that DataProgram, the obvious place for persistence, never runs its READ or WRITE branch, because Operations passes 4- and 5-byte literals into a PIC X(6) parameter, so the live balance is really in Operations. The record layout also needs care: with an implied-decimal record (PIC 9(6)V99) the file loses its dot and a stored 001001.25 is read back wrong, so the record has to be numeric-edited (PIC 9(6).99), or read as text and converted with NUMVAL."""
 
 [verifier]

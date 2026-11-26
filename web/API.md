@@ -30,7 +30,7 @@ Tasks are sorted by id.
   "category": "software-engineering",
   "difficulty": "medium",
   "tags": ["cobol", "gnucobol", "file-io"],
-  "environment": "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; no network",
+  "environment": "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with the cobc command in the statement; graded with no network",
   "difficultyNote": "Anyone who has written GnuCOBOL file I/O ...",
   "expertMinutes": 30,
   "juniorMinutes": 150,

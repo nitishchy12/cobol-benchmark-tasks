@@ -14,7 +14,7 @@ difficulty = "medium"
 tags = ["cobol", "gnucobol", "input-validation"]
 expert_time_estimate_min = 45
 junior_time_estimate_min = 180
-environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with /app/build.sh, sample sessions in /app/examples/; no network"
+environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; app in /app, built with /app/build.sh, sample sessions in /app/examples/; graded with no network"
 difficulty_note = """A developer who has written some COBOL, or who is comfortable reading an unfamiliar language and testing it from the shell, can solve this in about 45 minutes. The program is small, but the numeric input field silently truncates and drops signs, so the amount has to be read as text and checked against an exact format before it is used. End of input has to be handled at two different prompts, and the credit limit check must not overflow the balance field. Fixed-format column rules and the lack of a regex make the validation fiddly."""
 
 [verifier]
