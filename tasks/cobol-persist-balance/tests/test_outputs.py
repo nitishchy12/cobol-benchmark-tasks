@@ -241,11 +241,36 @@ SOURCE_FILES = {"main.cob", "operations.cob", "data.cob"}
 LITERAL = re.compile(r"@L(\d+)@")
 
 
+def take_literals(area, literals, quote=None, current=None):
+    """Replace each string literal in area by @Ln@ (its index in literals).
+    quote and current carry a literal still open from the previous line.
+    Returns (code, quote, current)."""
+    out, current, index = [], current or [], 0
+    while index < len(area):
+        char = area[index]
+        if quote:
+            if char == quote and area[index + 1:index + 2] == quote:
+                current.append(char)  # a doubled quote inside the literal
+                index += 1
+            elif char == quote:
+                out.append(f"@L{len(literals)}@")
+                literals.append("".join(current))
+                quote, current = None, []
+            else:
+                current.append(char)
+        elif char in "'\"":
+            quote, current = char, []
+        else:
+            out.append(char)
+        index += 1
+    return "".join(out), quote, current
+
+
 def scan_fixed_format(text):
-    """Read fixed-format COBOL. Returns (problems, code, literals): the code area
-    of each line with every string literal, continued ones included, replaced by
-    @Ln@, so nothing inside a literal can pass for a comment, a CALL, a COPY or
-    a PROGRAM-ID."""
+    """Read fixed-format COBOL as written. Returns (problems, code, literals):
+    the code area of each line with every string literal, continued ones
+    included, replaced by @Ln@, so nothing inside a literal can pass for a
+    comment, a CALL, a COPY or a PROGRAM-ID."""
     problems, code, literals = [], [], []
     quote, current = None, []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -256,73 +281,105 @@ def scan_fixed_format(text):
         if line[:6].strip() and not line[:6].strip().isdigit():
             problems.append(f"line {number}: text in columns 1-6")
         indicator, area = line[6:7], line[7:72]
-        if indicator in ("*", "/", "D", "d"):
+        if indicator in ("*", "/"):
+            continue
+        if indicator in ("D", "d"):
+            problems.append(f"line {number}: debugging lines (D in column 7) are not allowed")
             continue
         if indicator not in ("", " ", "-"):
             problems.append(f"line {number}: unexpected {indicator!r} in column 7")
             continue
-        start = 0
-        if quote and indicator == "-":
+        if indicator == "-":
+            if not quote:
+                problems.append(f"line {number}: continuation that does not continue a literal")
+                continue
             # A continued literal resumes after its opening quote on this line.
             rest = area.lstrip()
-            start = len(area) - len(rest) + (1 if rest[:1] == quote else 0)
+            area = rest[1:] if rest[:1] == quote else rest
         elif quote:
             literals.append("".join(current))
             quote, current = None, []
-        out = []
-        index = start
-        while index < len(area):
-            char = area[index]
-            if quote:
-                if char == quote and area[index + 1:index + 2] == quote:
-                    current.append(char)  # a doubled quote inside the literal
-                    index += 1
-                elif char == quote:
-                    out.append(f"@L{len(literals)}@")
-                    literals.append("".join(current))
-                    quote, current = None, []
-                else:
-                    current.append(char)
-            elif char in "'\"":
-                quote, current = char, []
-            else:
-                out.append(char)
-            index += 1
-        code.append("".join(out))
+        line_code, quote, current = take_literals(area, literals, quote, current)
+        code.append(line_code)
     if quote:
         problems.append("unterminated literal at end of file")
     return problems, code, literals
 
 
+def scan_preprocessed(text):
+    """The output of cobc -E: REPLACE applied, debugging lines resolved and
+    continuations joined. Returns (code, literals) like scan_fixed_format."""
+    code, literals = [], []
+    for line in text.splitlines():
+        if not line.startswith("#"):
+            line_code, quote, current = take_literals(line, literals)
+            if quote:
+                literals.append("".join(current))
+            code.append(line_code)
+    return code, literals
+
+
+def preprocess(path):
+    """cobc -E on one file, run as app when grading as root."""
+    options = {"user": "app", "group": "app"} if os.geteuid() == 0 else {}
+    result = subprocess.run(
+        ["cobc", "-E", path.name], cwd=path.parent, capture_output=True,
+        text=True, timeout=60, **options,
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
+def rule_problems(name, code, literals):
+    """COPY, REPLACE and debugging mode, plus the PROGRAM-IDs and CALLs found."""
+    text = "\n".join(line.split("*>")[0] for line in code)
+
+    def value(token):
+        match = LITERAL.fullmatch(token)
+        return literals[int(match.group(1))] if match else None
+
+    problems = []
+    if ">>" in text or re.search(r"(?m)^\s*\$", text):
+        problems.append(f"{name}: compiler directives are not allowed")
+    for word in ("COPY", "REPLACE", "DEBUGGING"):
+        if re.search(rf"(?<![\w-]){word}(?![\w-])", text, re.I):
+            problems.append(f"{name}: {word} is not allowed")
+    programs = {
+        (value(token) or token).upper()
+        for token in re.findall(r"PROGRAM-ID\.\s*([\w-]+|@L\d+@)", text, re.I)
+    }
+    calls = [(token, value(token)) for token in re.findall(r"(?<![\w-])CALL\s+(\S+)", text, re.I)]
+    return problems, programs, calls
+
+
 def source_problems(source_dir):
-    """Ways the sources break "the code stays COBOL, in the three files"."""
+    """Ways the sources break "the code stays COBOL, in the three files".
+    Each file is checked as written and again after cobc -E, so REPLACE,
+    debugging lines or continuations cannot hide a CALL."""
     names = {path.name for path in source_dir.iterdir()}
     problems = [f"unexpected file in src/cobol: {name}" for name in sorted(names - SOURCE_FILES)]
     problems += [f"missing file in src/cobol: {name}" for name in sorted(SOURCE_FILES - names)]
     programs, calls = set(), []
     for name in sorted(names & SOURCE_FILES):
-        found, code, literals = scan_fixed_format((source_dir / name).read_text(errors="replace"))
+        path = source_dir / name
+        found, code, literals = scan_fixed_format(path.read_text(errors="replace"))
         problems += [f"{name}: {problem}" for problem in found]
-        text = "\n".join(line.split("*>")[0] for line in code)
-
-        def value(token):
-            match = LITERAL.fullmatch(token)
-            return literals[int(match.group(1))] if match else None
-
-        if ">>" in text or re.search(r"(?m)^\s*\$", text):
-            problems.append(f"{name}: compiler directives are not allowed")
-        if re.search(r"(?<![\w-])COPY(?![\w-])", text, re.I):
-            problems.append(f"{name}: COPY is not allowed")
-        for token in re.findall(r"PROGRAM-ID\.\s*([\w-]+|@L\d+@)", text, re.I):
-            programs.add((value(token) or token).upper())
-        calls += [(token, value(token)) for token in re.findall(r"(?<![\w-])CALL\s+(\S+)", text, re.I)]
+        raw_problems, raw_programs, raw_calls = rule_problems(name, code, literals)
+        problems += raw_problems
+        programs |= raw_programs
+        calls += raw_calls
+        preprocessed = preprocess(path)
+        if preprocessed is None:
+            problems.append(f"{name}: cobc -E failed")
+            continue
+        _, _, pre_calls = rule_problems(name, *scan_preprocessed(preprocessed))
+        calls += pre_calls
     # Only literal calls to programs defined in these files: no "SYSTEM",
-    # "C$..." or "CBL_..." library routines and no dynamic CALL.
+    # "execl", "C$..." or "CBL_..." library routines and no dynamic CALL.
     for token, literal in calls:
         if literal is None or literal.upper() not in programs:
             shown = token if literal is None else f'"{literal}"'
             problems.append(f"CALL {shown} does not name a program in these files")
-    return problems
+    return sorted(set(problems), key=problems.index)
 
 
 # ---------------------------------------------------------------- helpers
