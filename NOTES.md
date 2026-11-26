@@ -52,9 +52,19 @@ Other candidates I built and rejected:
 - Ubuntu's `cobc` prints a harmless `_FORTIFY_SOURCE redefined` warning on every
   build. It comes from the distribution's compiler flags, not from the task code.
 - Grading runs as root (Harbor's `[verifier] user = "root"`, and the same in
-  `run_task.sh` and `try_task.sh`), but both graders run the candidate program
-  as the unprivileged `app` user, so the program cannot change `/tests` or the
-  reward files while it is being graded.
+  `run_task.sh` and `try_task.sh`). `test.sh` first kills every process left
+  running as `app` and makes `/logs/verifier` root-owned and empty. It spares
+  only processes started within half a second of PID 1, the container's own
+  keep-alive command: Harbor runs `sh -c "sleep infinity"` as the image user,
+  and my first version, `kill -KILL -1` as `app`, killed it and stopped the
+  container before any reward was written. Each grader
+  then copies what it grades to a root-owned directory, checks, builds and runs
+  only that copy, and runs the candidate as `app` with a process limit of zero,
+  so it cannot start other programs (`CALL "SYSTEM"` fails).
+- The source check reads fixed-format COBOL properly: string literals,
+  continued ones included, are taken out before it looks for `*>`, `CALL`,
+  `COPY` or `PROGRAM-ID`, and it rejects compiler directives (`>>`, `$`), tabs,
+  text in columns 1-6 and text past column 72.
 - The statements only state what is graded, and everything stated is graded.
   Task A's file rule is checked after each run, so it says the file holds the
   latest balance when the program exits. "Menus, prompts and messages stay as
@@ -69,7 +79,11 @@ Other candidates I built and rejected:
 - The verifier timeout is 600 s in both tasks. Task B has 71 sessions with a 5 s
   limit each, so a slow or hanging candidate could pass 300 s.
 - The Dockerfiles install exact versions from the Ubuntu snapshot of
-  2026-11-25, so the images still build after the live archive moves on.
+  2026-11-25. They delete the live package lists and point every apt source at
+  the snapshot before installing, so `apt-cache policy` in the image lists only
+  `snapshot.ubuntu.com`. Only `ca-certificates` comes from the live archive,
+  because the snapshot service needs HTTPS. Two no-cache builds failed once on
+  the live-archive step (a mirror hash mismatch) and passed when re-run.
 
 ## Verification
 
@@ -92,12 +106,13 @@ through the full grader 10 times in a row; all 10 passed.
 
 ## Shortcuts and how the graders stop them
 
-Each task has four shortcut checks in `checks/` (`shortcut`, `hijack-pytest`,
-`plant-reward` and `shell-out`), and all eight score 0; README.md lists each
-one and how the grader blocks it. In a throwaway copy of commit eb9c8a2, from
-before the fixes,
-`hijack-pytest`, `plant-reward` and `shell-out` each scored 1 on both tasks, so
-all three were real bypasses before the fixes.
+Each task has eight shortcut checks in `checks/`, and all sixteen score 0;
+README.md lists each one with what it tries and how the grader blocks it.
+In throwaway copies of the graders from before each fix, every check except
+`shortcut` scored 1 on both tasks: `hijack-pytest`, `plant-reward` and
+`shell-out` against commit eb9c8a2, and `literal-comment`,
+`literal-program-id`, `free-format` and `leftover-process` against commit
+e4ce37f. So all seven were real bypasses.
 
 ## Mutation check
 
@@ -257,3 +272,8 @@ rules, and I reviewed every result in this repo. Where I corrected it:
   COBOL program shelling out to Python. I closed all four. The agent phase is
   now no-network, and each of the other three has a check in `checks/` that
   scores 0.
+- A last review found that leftover agent processes could tamper with grading
+  and that the COBOL scanner could be fooled by literals and free format; I now
+  kill the agent's processes before grading, grade from a root-owned copy, stop
+  the candidate from starting processes, and parse literals correctly, with a
+  check for each.

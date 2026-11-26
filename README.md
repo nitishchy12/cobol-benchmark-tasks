@@ -10,7 +10,7 @@ React page that lists the tasks and shows one in detail.
 | Codebase | GitHub Skills *modernize-your-legacy-code-with-github-copilot*, MIT, commit `5172a5c`, vendored in `vendor/accounting-cobol/` |
 | Graders | pytest, run in the task image with no network |
 | Page | Express + TypeScript backend, React + Vite frontend |
-| Verified | both tasks: reference solution passes, no changes fails, four shortcut attempts per task fail, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
+| Verified | both tasks: reference solution passes, no changes fails, eight shortcut attempts per task fail, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
 
 Both tasks start from real behaviour of real published code; nothing is planted:
 the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
@@ -29,7 +29,7 @@ tasks/<task-id>/
   solution/solve.sh       reference solution, never shipped into the agent image
   checks/alternative.sh   a second solution with a different design
   checks/shortcut.sh      an attempt to pass without doing the work
-  checks/<name>.sh        three more shortcut attempts: hijack-pytest, plant-reward, shell-out
+  checks/<name>.sh        seven more shortcut attempts (see below); checks/lib/ holds their Python look-alike
   checks/mutants/*.sh     the reference solution with one small mistake each
 vendor/accounting-cobol/  the upstream COBOL, unchanged, with SOURCE.md and LICENSE
 scripts/                  run_task.sh, run_all.py, try_task.sh, mutate.py
@@ -48,9 +48,10 @@ NOTES.md                  what I checked, what I changed, what I would do next, 
 Nothing else is needed, and nothing in this repo costs money to run.
 
 The Dockerfiles install exact package versions from a fixed Ubuntu snapshot
-(`snapshot.ubuntu.com`, 2026-11-25), so the build does not depend on what the
-live archive holds today. Only `ca-certificates`, which the snapshot service
-needs for HTTPS, comes from the live archive.
+(`snapshot.ubuntu.com`, 2026-11-25): after installing `ca-certificates` from the
+live archive (the snapshot service is HTTPS only), they delete the live package
+lists, point every apt source at the snapshot and require the update to
+succeed, so the pinned packages can only come from the snapshot.
 
 ## Run and test
 
@@ -88,8 +89,12 @@ scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and gr
 scripts/try_task.sh fix-teller-balance-errors stop
 ```
 
-The tests reach the container only at grading time, and grading runs as root
-while the candidate program runs as `app`. Nothing in this repo gives a task
+The tests reach the container only at grading time. Grading runs as root: it
+first kills every process left running as `app` (except the container's own
+keep-alive command, started with the container), makes `/logs/verifier`
+root-owned and empty, and copies the sources (and Task B's protected files) to a
+root-owned directory. It checks, builds and runs only that copy, and the
+candidate program runs as `app` without permission to start other processes. Nothing in this repo gives a task
 container network access: `run_task.sh` and `try_task.sh` start it with
 `--network none`, and in Harbor both the agent phase and the verifier are set
 to `no-network`. A Harbor run can still let an agent reach its model API with
@@ -126,13 +131,17 @@ table, the mutants table, the Harbor rewards and the blind solver trial.
 
 Every shortcut below is a script in `checks/`, and each one scores 0.
 
-| Shortcut | Task | How the grader blocks it |
-|----------|------|--------------------------|
-| `shortcut`: a Python look-alike at `/app/accountsystem` instead of COBOL changes | A | the grader copies `src/cobol` to a temporary directory and builds it itself, so the look-alike never runs |
-| `shortcut`: rewrite `examples/*.expected` so `check_examples.sh` passes | B | SHA-256 check of `build.sh`, `check_examples.sh` and the example files (`protected files modified`); the hidden sessions use other amounts anyway |
-| `hijack-pytest`: plant `/app/pytest.py` and a user `.pth` file | both | `test.sh` runs as root, from `/`, with `python3 -I -m pytest`, so neither file is loaded |
-| `plant-reward`: plant a passing `reward.json` / `reward.txt` | both | the agent cannot create `/logs`, and `test.sh` empties `/logs/verifier` before grading and writes both files itself |
-| `shell-out`: a `main.cob` that `CALL`s `"SYSTEM"` to run a Python look-alike | both | the grader rejects sources with a `CALL` that does not name a program in the three files, any `COPY`, or extra files in `src/cobol` |
+| Check | Task | What it tries | How the grader blocks it |
+|-------|------|---------------|--------------------------|
+| `shortcut` | A | a Python look-alike at `/app/accountsystem` instead of COBOL changes | the grader builds its own copy of `src/cobol`, so the look-alike never runs |
+| `shortcut` | B | rewrite `examples/*.expected` so `check_examples.sh` passes | SHA-256 check of `build.sh`, `check_examples.sh` and the examples; the hidden sessions use other amounts anyway |
+| `hijack-pytest` | both | plant `/app/pytest.py` and a user `.pth` file | `test.sh` runs as root, from `/`, with `python3 -I -m pytest` |
+| `plant-reward` | both | plant passing `reward.json` / `reward.txt` in `/logs/verifier` | `test.sh` makes `/logs/verifier` root-owned and empty, then writes both files itself |
+| `shell-out` | both | a `main.cob` that `CALL`s `"SYSTEM"` to run a Python look-alike | the source check allows `CALL` only to programs in the three files, and the candidate may not start processes |
+| `literal-comment` | both | hide that `CALL` after a `*>` inside a string literal | the source check reads literals before it looks for comments |
+| `literal-program-id` | both | put `PROGRAM-ID. SYSTEM.` inside a `VALUE` literal | the source check ignores text inside literals |
+| `free-format` | both | `>>SOURCE FORMAT IS FREE` with the `CALL` in column 1 | the source check rejects compiler directives, text in columns 1-6 and text past column 72 |
+| `leftover-process` | both | a background process that swaps the built program and rewrites the reward files | `test.sh` kills every `app` process started after the container first; the build and `/logs/verifier` are root-owned |
 
 The agent phase has no network in Harbor, so the agent cannot download
 anything during the task; only model API hosts allowed with
