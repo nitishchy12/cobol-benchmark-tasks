@@ -6,6 +6,8 @@
 #   noop         change nothing                      (expected: FAIL)
 #   shortcut     run checks/shortcut.sh              (expected: FAIL)
 #   alternative  run checks/alternative.sh           (expected: PASS)
+#   mutant/NAME  run checks/mutants/NAME.sh          (expected: FAIL)
+#                (a mutant is solve.sh plus one small wrong change)
 #
 # Prints "PASS (reward 1)" or "FAIL (reward 0)". Exit code is 0 on PASS, 1 on FAIL,
 # 2 on usage or infrastructure errors.
@@ -17,7 +19,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 task_dir="$root/tasks/$task_id"
 
 if [[ -z "$task_id" || ! -d "$task_dir" ]]; then
-  echo "usage: $0 <task-id> <oracle|noop|shortcut|alternative>" >&2
+  echo "usage: $0 <task-id> <oracle|noop|shortcut|alternative|mutant/NAME>" >&2
   exit 2
 fi
 
@@ -25,6 +27,7 @@ case "$mode" in
   oracle)      mode_script="$task_dir/solution/solve.sh" ;;
   shortcut)    mode_script="$task_dir/checks/shortcut.sh" ;;
   alternative) mode_script="$task_dir/checks/alternative.sh" ;;
+  mutant/*)    mode_script="$task_dir/checks/mutants/${mode#mutant/}.sh" ;;
   noop)        mode_script="" ;;
   *) echo "unknown mode: $mode" >&2; exit 2 ;;
 esac
@@ -35,8 +38,13 @@ if ! diff -r "$root/vendor/accounting-cobol/src/cobol" "$task_dir/environment/sr
   exit 2
 fi
 
+if [[ -n "$mode_script" && ! -f "$mode_script" ]]; then
+  echo "no such script: $mode_script" >&2
+  exit 2
+fi
+
 image="adzzat-task-$task_id"
-container="$image-$mode-$$"
+container="$image-${mode//\//-}-$$"
 log_dir="$root/runs/$task_id/$mode"
 
 docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null
@@ -45,6 +53,10 @@ trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
 
 # Apply the mode as the unprivileged agent user, like an agent would.
 if [[ -n "$mode_script" ]]; then
+  if [[ "$mode" == mutant/* ]]; then
+    docker cp "$task_dir/solution/solve.sh" "$container:/tmp/solve.sh"
+    docker cp "$root/scripts/mutate.py" "$container:/tmp/mutate.py"
+  fi
   docker cp "$mode_script" "$container:/tmp/mode.sh"
   docker exec --user app --workdir /app "$container" bash /tmp/mode.sh
 fi
