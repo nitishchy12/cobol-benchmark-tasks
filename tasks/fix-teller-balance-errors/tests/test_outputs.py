@@ -1,9 +1,10 @@
 """Grader for fix-teller-balance-errors.
 
-Checks the protected files and that the fix stays COBOL, rebuilds the program,
-then sends each session's menu choices and amount lines to it as the
-unprivileged app user and compares its result lines with a small model of the
-rules in the ticket. One fixed session compares the whole stdout, so the menu,
+Copies build.sh, the examples and the sources from /app to a root-owned
+directory first; checks the protected files and that the fix stays COBOL on that
+copy, builds it there, and runs only that build, as the unprivileged app user
+which may not start other processes. Each session's result lines are compared
+with a small model of the rules in the ticket. One fixed session compares the whole stdout, so the menu,
 prompts and messages must stay as they are.
 """
 
@@ -12,6 +13,7 @@ import os
 import random
 import re
 import resource
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -21,7 +23,6 @@ from pathlib import Path
 import pytest
 
 APP = Path("/app")
-PROGRAM = APP / "accountsystem"
 SESSION_TIMEOUT_SEC = 5
 OUTPUT_LIMIT_BYTES = 1 << 20
 
@@ -237,16 +238,61 @@ def transcript(lines):
 
 # ---------------------------------------------------------------- source rules
 
-SOURCE_DIR = APP / "src" / "cobol"
 SOURCE_FILES = {"main.cob", "operations.cob", "data.cob"}
+LITERAL = re.compile(r"@L(\d+)@")
 
 
-def code_lines(text):
-    """The fixed-format code area (columns 8-72) of each non-comment line."""
-    for line in text.splitlines():
-        if len(line) > 6 and line[6] in "*/":
+def scan_fixed_format(text):
+    """Read fixed-format COBOL. Returns (problems, code, literals): the code area
+    of each line with every string literal, continued ones included, replaced by
+    @Ln@, so nothing inside a literal can pass for a comment, a CALL, a COPY or
+    a PROGRAM-ID."""
+    problems, code, literals = [], [], []
+    quote, current = None, []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if "\t" in line:
+            problems.append(f"line {number}: tab character")
+        if line[72:].strip():
+            problems.append(f"line {number}: text past column 72")
+        if line[:6].strip() and not line[:6].strip().isdigit():
+            problems.append(f"line {number}: text in columns 1-6")
+        indicator, area = line[6:7], line[7:72]
+        if indicator in ("*", "/", "D", "d"):
             continue
-        yield line[7:72].split("*>")[0]
+        if indicator not in ("", " ", "-"):
+            problems.append(f"line {number}: unexpected {indicator!r} in column 7")
+            continue
+        start = 0
+        if quote and indicator == "-":
+            # A continued literal resumes after its opening quote on this line.
+            rest = area.lstrip()
+            start = len(area) - len(rest) + (1 if rest[:1] == quote else 0)
+        elif quote:
+            literals.append("".join(current))
+            quote, current = None, []
+        out = []
+        index = start
+        while index < len(area):
+            char = area[index]
+            if quote:
+                if char == quote and area[index + 1:index + 2] == quote:
+                    current.append(char)  # a doubled quote inside the literal
+                    index += 1
+                elif char == quote:
+                    out.append(f"@L{len(literals)}@")
+                    literals.append("".join(current))
+                    quote, current = None, []
+                else:
+                    current.append(char)
+            elif char in "'\"":
+                quote, current = char, []
+            else:
+                out.append(char)
+            index += 1
+        code.append("".join(out))
+    if quote:
+        problems.append("unterminated literal at end of file")
+    return problems, code, literals
 
 
 def source_problems(source_dir):
@@ -254,33 +300,65 @@ def source_problems(source_dir):
     names = {path.name for path in source_dir.iterdir()}
     problems = [f"unexpected file in src/cobol: {name}" for name in sorted(names - SOURCE_FILES)]
     problems += [f"missing file in src/cobol: {name}" for name in sorted(SOURCE_FILES - names)]
-    code = "\n".join(
-        line
-        for name in sorted(names & SOURCE_FILES)
-        for line in code_lines((source_dir / name).read_text(errors="replace"))
-    )
-    programs = {name.upper() for name in re.findall(r"PROGRAM-ID\.\s*([\w-]+)", code, re.I)}
-    if re.search(r"(?<![\w-])COPY(?![\w-])", code, re.I):
-        problems.append("COPY is not allowed")
+    programs, calls = set(), []
+    for name in sorted(names & SOURCE_FILES):
+        found, code, literals = scan_fixed_format((source_dir / name).read_text(errors="replace"))
+        problems += [f"{name}: {problem}" for problem in found]
+        text = "\n".join(line.split("*>")[0] for line in code)
+
+        def value(token):
+            match = LITERAL.fullmatch(token)
+            return literals[int(match.group(1))] if match else None
+
+        if ">>" in text or re.search(r"(?m)^\s*\$", text):
+            problems.append(f"{name}: compiler directives are not allowed")
+        if re.search(r"(?<![\w-])COPY(?![\w-])", text, re.I):
+            problems.append(f"{name}: COPY is not allowed")
+        for token in re.findall(r"PROGRAM-ID\.\s*([\w-]+|@L\d+@)", text, re.I):
+            programs.add((value(token) or token).upper())
+        calls += [(token, value(token)) for token in re.findall(r"(?<![\w-])CALL\s+(\S+)", text, re.I)]
     # Only literal calls to programs defined in these files: no "SYSTEM",
     # "C$..." or "CBL_..." library routines and no dynamic CALL.
-    for target in re.findall(r"(?<![\w-])CALL\s+(\S+)", code, re.I):
-        if target[0] not in "'\"" or target.strip("'\"").upper() not in programs:
-            problems.append(f"CALL {target} does not name a program in these files")
+    for token, literal in calls:
+        if literal is None or literal.upper() not in programs:
+            shown = token if literal is None else f'"{literal}"'
+            problems.append(f"CALL {shown} does not name a program in these files")
     return problems
 
 
 # ---------------------------------------------------------------- helpers
 
 
+def copy_app():
+    """A root-owned copy of build.sh, the examples and the sources, taken once
+    before anything else, so nothing can change them between the checks, the
+    build and the sessions."""
+    root = Path(tempfile.mkdtemp(prefix="grader-"))
+    root.chmod(0o755)
+    for name in PROVIDED_FILES:
+        if (APP / name).is_file():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(APP / name, root / name)
+    if (APP / "src" / "cobol").is_dir():
+        shutil.copytree(APP / "src" / "cobol", root / "src" / "cobol")
+    else:
+        (root / "src" / "cobol").mkdir(parents=True)
+    return root
+
+
+GRADE_ROOT = copy_app()
+SOURCES = GRADE_ROOT / "src" / "cobol"
+PROGRAM = GRADE_ROOT / "accountsystem"
+
+
 def protected_file_problems():
     """Only the listed files count; extra files such as editor backups are fine."""
-    missing = [name for name in PROVIDED_FILES if not (APP / name).is_file()]
+    missing = [name for name in PROVIDED_FILES if not (GRADE_ROOT / name).is_file()]
     modified = [
         name
         for name, digest in PROVIDED_FILES.items()
-        if (APP / name).is_file()
-        and hashlib.sha256((APP / name).read_bytes()).hexdigest() != digest
+        if (GRADE_ROOT / name).is_file()
+        and hashlib.sha256((GRADE_ROOT / name).read_bytes()).hexdigest() != digest
     ]
     problems = []
     if missing:
@@ -290,13 +368,20 @@ def protected_file_problems():
     return problems
 
 
-def run_as_app():
-    """When grading as root, run the candidate program as the app user."""
-    return {"user": "app", "group": "app"} if os.geteuid() == 0 else {}
-
-
-def limit_output():
+def limit_candidate():
+    # Runs in the child after the switch to app. Output is capped so a looping
+    # menu stops quickly, and no new processes are allowed, so CALL "SYSTEM"
+    # fails however it is written.
     resource.setrlimit(resource.RLIMIT_FSIZE, (OUTPUT_LIMIT_BYTES, OUTPUT_LIMIT_BYTES))
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+
+
+def candidate_options():
+    """How the candidate program runs: as app when grading as root."""
+    options = {"preexec_fn": limit_candidate}
+    if os.geteuid() == 0:
+        options |= {"user": "app", "group": "app"}
+    return options
 
 
 def run_session(lines):
@@ -310,10 +395,9 @@ def run_session(lines):
                 input=stdin_bytes,
                 stdout=out,
                 stderr=subprocess.DEVNULL,
-                cwd=APP,
+                cwd=GRADE_ROOT,
                 timeout=SESSION_TIMEOUT_SEC,
-                preexec_fn=limit_output,
-                **run_as_app(),
+                **candidate_options(),
             )
         except subprocess.TimeoutExpired:
             pytest.fail(f"session hung: no exit within {SESSION_TIMEOUT_SEC} s")
@@ -338,7 +422,7 @@ def test_provided_files_unchanged():
 
 
 def test_sources_stay_cobol():
-    problems = source_problems(SOURCE_DIR)
+    problems = source_problems(SOURCES)
     assert not problems, "sources break the COBOL rule: " + "; ".join(problems)
 
 
@@ -348,14 +432,13 @@ def built_program():
     # report shows one clear failure instead of one error per session.
     if protected_file_problems():
         pytest.skip("protected files missing or modified, see test_provided_files_unchanged")
-    if source_problems(SOURCE_DIR):
+    if source_problems(SOURCES):
         pytest.skip("sources break the COBOL rule, see test_sources_stay_cobol")
-    PROGRAM.unlink(missing_ok=True)
     build = subprocess.run(
-        ["bash", str(APP / "build.sh")], capture_output=True, text=True, timeout=120
+        ["bash", str(GRADE_ROOT / "build.sh")], capture_output=True, text=True, timeout=120
     )
     assert build.returncode == 0, f"build failed:\n{build.stderr}"
-    assert PROGRAM.is_file(), "build.sh did not produce /app/accountsystem"
+    assert PROGRAM.is_file(), "build.sh did not produce accountsystem"
     return PROGRAM
 
 
