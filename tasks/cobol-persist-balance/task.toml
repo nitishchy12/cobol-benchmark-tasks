@@ -1,0 +1,31 @@
+schema_version = "1.3"
+
+[task]
+name = "adzzat/cobol-persist-balance"
+description = "Make a small GnuCOBOL account program keep its balance in a file between runs."
+authors = [{ name = "Nitish Kumar Choudhary" }]
+keywords = ["cobol", "gnucobol", "file-io", "legacy-code"]
+
+[metadata]
+title = "Persist the COBOL account balance to a file"
+type = "language-driven"
+category = "software-engineering"
+difficulty = "medium"
+tags = ["cobol", "gnucobol", "file-io"]
+expert_time_estimate_min = 30
+junior_time_estimate_min = 150
+environment = "Ubuntu 24.04, GnuCOBOL 3.1.2, Python 3.12 with pytest; COBOL sources in /app/src/cobol; no network"
+difficulty_note = """Anyone who has written GnuCOBOL file I/O can do this in about half an hour; someone new to COBOL needs a few hours with the GnuCOBOL manual. The file handling itself is short: a dynamic ASSIGN, an environment lookup, one read and one write. The hard part is that DataProgram, the obvious place for persistence, never runs its READ or WRITE branch, because Operations passes 4- and 5-byte literals into a PIC X(6) parameter, so the live balance is really in Operations. Reading the record back also needs care, since READ INTO a numeric field moves the text without de-editing it and gets the value wrong."""
+
+[verifier]
+timeout_sec = 300.0
+network_mode = "no-network"
+
+[agent]
+timeout_sec = 1800.0
+user = "app"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 1024
