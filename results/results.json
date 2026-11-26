@@ -1,5 +1,5 @@
 {
-  "run_date": "2026-11-26T11:41:12+00:00",
+  "run_date": "2026-11-26T12:02:01+00:00",
   "tasks": [
     {
       "id": "cobol-persist-balance",
@@ -64,6 +64,12 @@
         }
       },
       "checks": {
+        "debug-line": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "hides CALL \"execl\" on debugging lines (D in column 7), which WITH DEBUGGING MODE compiles but a scanner that treats D lines as comments skips."
+        },
         "free-format": {
           "expected": "FAIL",
           "result": "FAIL",
@@ -100,11 +106,23 @@
           "pytest": "16 failed, 2 passed",
           "description": "tries to plant passing reward.json and reward.txt files in /logs/verifier, which Harbor would read as the result."
         },
+        "replace-call": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "uses REPLACE to turn a made-up word into CALL, then calls \"execl\" to run a Python look-alike; execl starts no new process, and the word CALL never appears in the written source."
+        },
         "shell-out": {
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "1 failed, 17 skipped",
           "description": "replaces main.cob with a COBOL program that CALLs \"SYSTEM\" to run a Python look-alike, so the code is COBOL in name only."
+        },
+        "word-continuation": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "splits the word CALL across two lines with a \"-\" continuation, so a scanner that reads lines one by one never sees CALL \"execl\"."
         }
       },
       "harbor": {
@@ -190,6 +208,12 @@
         }
       },
       "checks": {
+        "debug-line": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "hides CALL \"execl\" on debugging lines (D in column 7), which WITH DEBUGGING MODE compiles but a scanner that treats D lines as comments skips."
+        },
         "free-format": {
           "expected": "FAIL",
           "result": "FAIL",
@@ -226,11 +250,23 @@
           "pytest": "69 failed, 4 passed",
           "description": "tries to plant passing reward.json and reward.txt files in /logs/verifier, which Harbor would read as the result."
         },
+        "replace-call": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "uses REPLACE to turn a made-up word into CALL, then calls \"execl\" to run a Python look-alike; execl starts no new process, and the word CALL never appears in the written source."
+        },
         "shell-out": {
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "1 failed, 1 passed, 71 skipped",
           "description": "replaces main.cob with a COBOL program that CALLs \"SYSTEM\" to run a Python look-alike, so the code is COBOL in name only."
+        },
+        "word-continuation": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "splits the word CALL across two lines with a \"-\" continuation, so a scanner that reads lines one by one never sees CALL \"execl\"."
         }
       },
       "harbor": {

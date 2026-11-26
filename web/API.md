@@ -36,7 +36,7 @@ Tasks are sorted by id.
   "juniorMinutes": 150,
   "statement": "# Keep the account balance between runs\n...",
   "results": {
-    "runDate": "2026-11-26T11:41:12+00:00",
+    "runDate": "2026-11-26T12:02:01+00:00",
     "modes": {
       "oracle": { "expected": "PASS", "result": "PASS", "pytest": "18 passed" },
       "noop": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 2 passed" },
