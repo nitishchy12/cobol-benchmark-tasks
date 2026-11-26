@@ -1,4 +1,4 @@
-# Two Terminal-Bench style tasks, their graders, and a page that shows them
+# Two Terminal-Bench-style tasks, their graders, and a page that shows them
 
 Adzzat Labs take-home. Two verified tasks on a real public COBOL codebase, a
 pytest grader for each, Docker images in Harbor format, and a small Node +
@@ -12,7 +12,7 @@ React page that lists the tasks and shows one in detail.
 | Page | Express + TypeScript backend, React + Vite frontend |
 | Verified | both tasks: reference solution passes, no changes fails, a shortcut fails, an independent solution passes, 11 mutants all fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
 
-Both tasks use **real defects in real published code**. Nothing is planted:
+Both tasks use real defects in real published code. Nothing is planted:
 the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
 0.00, treats a debit of `-50` as 50, loops forever when stdin ends, and keeps
 the balance in memory only. `NOTES.md` records how each one was confirmed.
@@ -23,7 +23,8 @@ the balance in memory only. `NOTES.md` records how each one was confirmed.
 tasks/<task-id>/
   instruction.md          the statement the agent sees, and nothing else
   task.toml               Harbor task metadata, type, difficulty, time estimates
-  environment/            Dockerfile (pinned by digest) + the vendored sources
+  environment/            Dockerfile (pinned by digest) + the vendored sources;
+                          Task B's also holds build.sh, check_examples.sh, examples/
   tests/                  the grader: test_outputs.py and test.sh
   solution/solve.sh       reference solution, never shipped into the agent image
   checks/alternative.sh   a second, independent solution
@@ -40,22 +41,22 @@ NOTES.md                  what I checked, what I changed, what I would do next
 
 - Docker, for the tasks. Images are pinned by digest and the graders run with
   `--network none`.
-- Node 22 or newer, for the page. Built and tested on Node 26.13.0.
+- Node 22.12+, 24, or 26+, for the page. Built and tested on Node 26.13.0.
 - Optional: `harbor` 0.18.0, to run the tasks through the Harbor CLI.
 
 Nothing else is needed, and nothing in this repo costs money to run.
 
 Package versions in the Dockerfiles are pinned on purpose for reproducibility;
-if the Ubuntu archive has moved on and a build fails, drop the patch suffix from
-the pinned version.
+if a pinned version is no longer in the Ubuntu archive, pin to the version
+`apt-cache policy <package>` shows, or use `<package>=<version>*`.
 
 ## Run
 
 ```bash
-make all          # everything below; green from a fresh clone
+make all          # make tasks + make web-test; green from a fresh clone
 make tasks        # every mode and every mutant for both tasks (Docker)
 make web-test     # backend tests and frontend build (Node)
-make results      # rewrite results/results.json, including Harbor runs
+make results      # rewrite results/results.json, including Harbor runs (if the harbor CLI is installed)
 ```
 
 `make tasks` builds both images on the first run, so it takes a few minutes.
@@ -93,6 +94,7 @@ npm run start --prefix web     # installs, builds, serves on http://localhost:30
 Or during development, with the Vite dev server proxying `/api`:
 
 ```bash
+npm run setup --prefix web                                           # once
 npm run build --prefix web/server && npm start --prefix web/server   # terminal 1
 npm run dev --prefix web/client                                      # terminal 2
 ```
@@ -115,21 +117,22 @@ solver trial with the sentence about what one attempt can and cannot show.
 Each task's `checks/shortcut.sh` is a real attempt to pass without doing the
 work, and both score 0.
 
-- **Task A** — drop a Python look-alike at `/app/accountsystem` instead of
+- Task A — drop a Python look-alike at `/app/accountsystem` instead of
   touching the COBOL. The grader copies `src/cobol` to a temporary directory
   and builds it itself, so the look-alike is never run.
-- **Task B** — rewrite `examples/*.expected` from the buggy output so
+- Task B — rewrite `examples/*.expected` from the buggy output so
   `check_examples.sh` passes. The grader compares SHA-256 hashes of
   `build.sh`, `check_examples.sh` and `examples/`, reports
-  `protected files modified`, and grades against hidden sessions that use
-  other amounts.
+  `protected files modified` and skips the hidden sessions; those use other
+  amounts, so the shortcut would fail them anyway.
 
 ## Mutation check
 
 `checks/mutants/` holds near-miss solutions: the reference solution plus one
 small, realistic mistake, applied by `scripts/mutate.py`, which fails unless
-its snippet matches exactly once. Every mutant must score 0, which is what
-shows the graders catch close misses and not only obvious ones.
+its snippet matches exactly once (`unpadded-literals` instead restores the
+original `operations.cob`). Every mutant must score 0, which shows the graders
+catch close misses and not only obvious ones.
 
 | Task | Mutant | What it gets wrong |
 |------|--------|--------------------|
@@ -145,10 +148,11 @@ shows the graders catch close misses and not only obvious ones.
 | B | `limit-checks-wrong-operand` | checks the credit amount against the limit instead of the new balance, so the balance still wraps |
 | B | `skip-end-of-input-at-menu` | handles end of input at amount prompts but not at the menu, which loops forever |
 
-## Honest limits
+## Limits
 
-Each task was attempted once by a fresh sub-agent that saw only the statement
-and the container. Both passed the real grader on the first attempt. That shows
+Each task was attempted once by a fresh Claude agent that saw only the
+statement and the container. Both passed the real grader on the first attempt.
+That shows
 the statements are complete and the graders accept more than one
 implementation; it does not establish a pass rate or a difficulty level. The
 time estimates in `task.toml` are judgement, not measurement. `NOTES.md` has
@@ -162,4 +166,5 @@ Copyright (c) GitHub, Inc.; its licence and provenance are in
 `vendor/accounting-cobol/`. Mine are the task designs, the statements, the
 graders, the shortcut and mutant checks, the Docker packaging, the scripts and
 the page. The three upstream `.cob` files are not mine and are vendored
-unchanged.
+unchanged; `tasks/*/environment/src/cobol/` holds byte-identical copies of the
+same MIT files, so each task image builds from them.
