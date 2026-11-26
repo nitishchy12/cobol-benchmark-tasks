@@ -11,7 +11,7 @@ Please fix the program so it behaves as follows.
 
 ## Amounts
 
-An amount is one or more digits, optionally followed by a dot and one or two digits, for example `100`, `100.5`, `100.50` or `007`. Spaces at the end of the line are ignored. Anything else is invalid, including a `+` or `-` sign, a space before or inside the number, letters, commas, an empty line, `100.`, `.50` and three decimals. A valid amount must also be greater than 0 and at most 999999.99. Amount lines are at most 15 characters long.
+An amount is one or more digits, optionally followed by a dot and one or two digits, for example `100`, `100.5`, `100.50` or `007`. Spaces at the end of the line are ignored. Anything else is invalid, including a `+` or `-` sign, a space before or inside the number, letters, commas, an empty line, `100.`, `.50` and three decimals. A valid amount must also be greater than 0 and at most 999999.99. Input lines are at most 15 characters long and never contain tabs, so you don't need to handle longer lines or tabs.
 
 ## Required behaviour
 

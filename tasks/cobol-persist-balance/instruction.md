@@ -14,7 +14,8 @@ the balance stored in a file so it carries over from one run to the next.
 - File format: exactly one line with the balance in the format the program
   already prints, 6 digits, a dot and 2 digits (for example `001001.25`),
   followed by a newline. When reading, accept that line with or without the
-  trailing newline.
+  trailing newline. If the file exists, it always holds one line in this
+  format; you don't need to handle empty or damaged files.
 - Viewing the balance or a refused debit doesn't have to create the file.
 - Menus, prompts and messages stay exactly as they are.
 - The code stays COBOL, in the three existing files, and must build with the
