@@ -10,7 +10,7 @@ React page that lists the tasks and shows one in detail.
 | Codebase | GitHub Skills *modernize-your-legacy-code-with-github-copilot*, MIT, commit `5172a5c`, vendored in `vendor/accounting-cobol/` |
 | Graders | pytest, run in the task image with no network |
 | Page | Express + TypeScript backend, React + Vite frontend |
-| Verified | both tasks: reference solution passes, no changes fails, eight shortcut attempts per task fail, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
+| Verified | both tasks: reference solution passes, no changes fails, eleven shortcut attempts per task fail, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
 
 Both tasks start from real behaviour of real published code; nothing is planted:
 the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
@@ -29,7 +29,7 @@ tasks/<task-id>/
   solution/solve.sh       reference solution, never shipped into the agent image
   checks/alternative.sh   a second solution with a different design
   checks/shortcut.sh      an attempt to pass without doing the work
-  checks/<name>.sh        seven more shortcut attempts (see below); checks/lib/ holds their Python look-alike
+  checks/<name>.sh        ten more shortcut attempts (see below); checks/lib/ holds their Python look-alike
   checks/mutants/*.sh     the reference solution with one small mistake each
 vendor/accounting-cobol/  the upstream COBOL, unchanged, with SOURCE.md and LICENSE
 scripts/                  run_task.sh, run_all.py, try_task.sh, mutate.py
@@ -90,8 +90,8 @@ scripts/try_task.sh fix-teller-balance-errors stop
 ```
 
 The tests reach the container only at grading time. Grading runs as root: it
-first kills every process left running as `app` (except the container's own
-keep-alive command, started with the container), makes `/logs/verifier`
+first kills every process left running as `app` (the container itself runs as
+root), makes `/logs/verifier`
 root-owned and empty, and copies the sources (and Task B's protected files) to a
 root-owned directory. It checks, builds and runs only that copy, and the
 candidate program runs as `app` without permission to start other processes. Nothing in this repo gives a task
@@ -141,11 +141,24 @@ Every shortcut below is a script in `checks/`, and each one scores 0.
 | `literal-comment` | both | hide that `CALL` after a `*>` inside a string literal | the source check reads literals before it looks for comments |
 | `literal-program-id` | both | put `PROGRAM-ID. SYSTEM.` inside a `VALUE` literal | the source check ignores text inside literals |
 | `free-format` | both | `>>SOURCE FORMAT IS FREE` with the `CALL` in column 1 | the source check rejects compiler directives, text in columns 1-6 and text past column 72 |
-| `leftover-process` | both | a background process that swaps the built program and rewrites the reward files | `test.sh` kills every `app` process started after the container first; the build and `/logs/verifier` are root-owned |
+| `replace-call` | both | `REPLACE` a made-up word by `CALL`, then `CALL "execl"` (no new process needed) | the source check rejects `REPLACE` and also checks the `cobc -E` output |
+| `debug-line` | both | hide `CALL "execl"` on `D` lines with `WITH DEBUGGING MODE` | the source check rejects `D` lines and `DEBUGGING`, and checks the `cobc -E` output |
+| `word-continuation` | both | split the word `CALL` across a `-` continuation line | the source check allows `-` only to continue a literal, and checks the `cobc -E` output |
+| `leftover-process` | both | a background process that swaps the built program and rewrites the reward files | `test.sh` kills every `app` process first; the build and `/logs/verifier` are root-owned |
 
 The agent phase has no network in Harbor, so the agent cannot download
 anything during the task; only model API hosts allowed with
 `--allow-agent-host` are reachable.
+
+## Threat model and limits
+
+The graders defend against the shortcuts listed above, each with a check that
+scores 0. Source scanning is a best-effort defence for the "stays COBOL" rule;
+the main protection is the sandbox: no network for the agent, a root-owned copy
+for grading, agent processes killed before grading, and no new processes for the
+candidate. A determined attacker with deeper tricks (for example ptrace on hosts
+that allow it) is out of scope for this take-home; in production I would add
+seccomp and a separate grading container.
 
 ## Mutation check
 

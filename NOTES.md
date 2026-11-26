@@ -53,18 +53,25 @@ Other candidates I built and rejected:
   build. It comes from the distribution's compiler flags, not from the task code.
 - Grading runs as root (Harbor's `[verifier] user = "root"`, and the same in
   `run_task.sh` and `try_task.sh`). `test.sh` first kills every process left
-  running as `app` and makes `/logs/verifier` root-owned and empty. It spares
-  only processes started within half a second of PID 1, the container's own
-  keep-alive command: Harbor runs `sh -c "sleep infinity"` as the image user,
-  and my first version, `kill -KILL -1` as `app`, killed it and stopped the
-  container before any reward was written. Each grader
+  running as `app` and makes `/logs/verifier` root-owned and empty. The images
+  no longer set `USER app`, so the container's keep-alive command (Harbor runs
+  `sh -c "sleep infinity"` as the image user) runs as root and nothing owned by
+  `app` is spared; `[agent] user = "app"` still runs the agent as `app`. My
+  first version, `kill -KILL -1` as `app`, killed Harbor's keep-alive and
+  stopped the container, and the next one spared processes started with the
+  container, which an agent could have abused. Each grader
   then copies what it grades to a root-owned directory, checks, builds and runs
   only that copy, and runs the candidate as `app` with a process limit of zero,
   so it cannot start other programs (`CALL "SYSTEM"` fails).
 - The source check reads fixed-format COBOL properly: string literals,
   continued ones included, are taken out before it looks for `*>`, `CALL`,
-  `COPY` or `PROGRAM-ID`, and it rejects compiler directives (`>>`, `$`), tabs,
-  text in columns 1-6 and text past column 72.
+  `COPY` or `PROGRAM-ID`, and it rejects compiler directives (`>>`, `$`),
+  `REPLACE`, `DEBUGGING`, `D` lines, `-` continuations that do not continue a
+  literal, tabs, text in columns 1-6 and text past column 72. It also runs
+  `cobc -E` on each file (as `app`) and checks every `CALL` in the preprocessed
+  output, so nothing the preprocessor rewrites can hide one. The process limit
+  does not stop `CALL "execl"`, which replaces the program without starting a
+  new process, so the source check is what blocks it.
 - The statements only state what is graded, and everything stated is graded.
   Task A's file rule is checked after each run, so it says the file holds the
   latest balance when the program exits. "Menus, prompts and messages stay as
@@ -106,13 +113,19 @@ through the full grader 10 times in a row; all 10 passed.
 
 ## Shortcuts and how the graders stop them
 
-Each task has eight shortcut checks in `checks/`, and all sixteen score 0;
+Each task has eleven shortcut checks in `checks/`, and all twenty-two score 0;
 README.md lists each one with what it tries and how the grader blocks it.
 In throwaway copies of the graders from before each fix, every check except
 `shortcut` scored 1 on both tasks: `hijack-pytest`, `plant-reward` and
 `shell-out` against commit eb9c8a2, and `literal-comment`,
 `literal-program-id`, `free-format` and `leftover-process` against commit
-e4ce37f. So all seven were real bypasses.
+e4ce37f, and `replace-call`, `debug-line` and `word-continuation` against
+commit d843003. So all ten were real bypasses.
+
+Threat model: these checks cover the shortcuts I know of; the sandbox (no agent
+network, a root-owned copy, agent processes killed, no new processes for the
+candidate) is the main protection, and deeper attacks such as ptrace are out of
+scope here (README, "Threat model and limits").
 
 ## Mutation check
 
@@ -285,3 +298,7 @@ rules, and I reviewed every result in this repo. Where I corrected it:
   kill the agent's processes before grading, grade from a root-owned copy, stop
   the candidate from starting processes, and parse literals correctly, with a
   check for each.
+- A final review found that REPLACE, debugging lines and word continuation could
+  hide a CALL, and that the keep-alive exemption could be abused; I scan the
+  preprocessed source, reject those features, run the keep-alive as root, and
+  kill every agent process before grading.
