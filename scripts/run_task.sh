@@ -55,19 +55,19 @@ trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
 
 # Harbor gives the agent a writable /logs/verifier; do the same, so a planted
 # reward file is a real test of the grader.
-docker exec --user root "$container" bash -c 'mkdir -p /logs/verifier && chmod 777 /logs/verifier'
+docker exec --user root "$container" bash -c 'mkdir -p /logs/verifier && chmod 777 /logs/verifier' || exit 2
 
 # Apply the mode as the unprivileged agent user, like an agent would.
 if [[ -n "$mode_script" ]]; then
   # Shared helpers for the shortcut checks (a Python look-alike), if any.
   if [[ -d "$task_dir/checks/lib" ]]; then
-    docker cp "$task_dir/checks/lib" "$container:/tmp/lib"
+    docker cp "$task_dir/checks/lib" "$container:/tmp/lib" || exit 2
   fi
   if [[ "$mode" == mutant/* ]]; then
-    docker cp "$task_dir/solution/solve.sh" "$container:/tmp/solve.sh"
-    docker cp "$root/scripts/mutate.py" "$container:/tmp/mutate.py"
+    docker cp "$task_dir/solution/solve.sh" "$container:/tmp/solve.sh" || exit 2
+    docker cp "$root/scripts/mutate.py" "$container:/tmp/mutate.py" || exit 2
   fi
-  docker cp "$mode_script" "$container:/tmp/mode.sh"
+  docker cp "$mode_script" "$container:/tmp/mode.sh" || exit 2
   # A broken mode script (for example a mutant whose snippet no longer matches)
   # is an error, never an expected FAIL.
   docker exec --user app --workdir /app "$container" bash /tmp/mode.sh \
@@ -76,13 +76,17 @@ fi
 
 # Tests reach the container only now, after the agent phase, and run as root
 # like Harbor's verifier ([verifier] user = "root").
-docker cp "$task_dir/tests" "$container:/tests"
+docker cp "$task_dir/tests" "$container:/tests" || exit 2
 docker exec --user root "$container" bash /tests/test.sh || true
 
 rm -rf "$log_dir" && mkdir -p "$log_dir"
-docker cp "$container:/logs/verifier/." "$log_dir/"
-# Harbor reads reward.json before reward.txt; do the same.
-if [[ -f "$log_dir/reward.json" ]]; then
+docker cp "$container:/logs/verifier/." "$log_dir/" || exit 2
+# Harbor reads reward.json before reward.txt; do the same. No reward file at all
+# means test.sh itself broke, which is an error, never an expected FAIL.
+if [[ ! -f "$log_dir/reward.json" && ! -f "$log_dir/reward.txt" ]]; then
+  echo "no reward file written" >&2
+  exit 2
+elif [[ -f "$log_dir/reward.json" ]]; then
   reward="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["reward"]))' "$log_dir/reward.json" 2>/dev/null || echo 0)"
 else
   reward="$(tr -d '[:space:]' < "$log_dir/reward.txt" 2>/dev/null || echo 0)"
