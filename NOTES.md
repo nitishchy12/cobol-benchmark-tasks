@@ -111,6 +111,15 @@ expected):
   at most 15 characters long and never contain tabs, so you don't need to handle
   longer lines or tabs." No test changed.
 
+## What I would do next
+
+The blind solver passed both tasks on its first attempt. That shows the statements
+are complete and fair, but not that the tasks are hard enough for a benchmark.
+Next I would run several attempts across several models to get a real pass rate.
+If it is high, I would add harder hidden scenarios: for Task A, concurrent runs
+against the same file and a crash between read and write; for Task B, more edge
+amounts around the limit.
+
 ## Own review
 
 To be recorded after Nitish reads both statements and walks through both
