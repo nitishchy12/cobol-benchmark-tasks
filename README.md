@@ -4,15 +4,15 @@ Adzzat Labs take-home. Two verified tasks on a real public COBOL codebase, a
 pytest grader for each, Docker images in Harbor format, and a small Node +
 React page that lists the tasks and shows one in detail.
 
-| | |
+| Item | Detail |
 |---|---|
 | Tasks | `cobol-persist-balance` (language-driven), `fix-teller-balance-errors` (outcome-driven) |
 | Codebase | GitHub Skills *modernize-your-legacy-code-with-github-copilot*, MIT, commit `5172a5c`, vendored in `vendor/accounting-cobol/` |
 | Graders | pytest, run in the task image with no network |
 | Page | Express + TypeScript backend, React + Vite frontend |
-| Verified | both tasks: reference solution passes, no changes fails, a shortcut fails, an independent solution passes, 11 mutants all fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
+| Verified | both tasks: reference solution passes, no changes fails, a shortcut fails, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
 
-Both tasks use real defects in real published code. Nothing is planted:
+Both tasks start from real behaviour of real published code; nothing is planted:
 the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
 0.00, treats a debit of `-50` as 50, loops forever when stdin ends, and keeps
 the balance in memory only. `NOTES.md` records how each one was confirmed.
@@ -22,7 +22,7 @@ the balance in memory only. `NOTES.md` records how each one was confirmed.
 ```
 tasks/<task-id>/
   instruction.md          the statement the agent sees, and nothing else
-  task.toml               Harbor task metadata, type, difficulty, time estimates
+  task.toml               Harbor metadata: type, environment, difficulty, difficulty note, time estimates
   environment/            Dockerfile (pinned by digest) + the vendored sources;
                           Task B's also holds build.sh, check_examples.sh, examples/
   tests/                  the grader: test_outputs.py and test.sh
@@ -34,7 +34,7 @@ vendor/accounting-cobol/  the upstream COBOL, unchanged, with SOURCE.md and LICE
 scripts/                  run_task.sh, run_all.py, try_task.sh, mutate.py
 web/                      the sample page (server/ and client/)
 results/results.json      the last full verification run, read by the page
-NOTES.md                  what I checked, what I changed, what I would do next
+NOTES.md                  what I checked, what I changed, what I would do next, and the AI tools used
 ```
 
 ## Setup
@@ -50,7 +50,7 @@ Package versions in the Dockerfiles are pinned on purpose for reproducibility;
 if a pinned version is no longer in the Ubuntu archive, pin to the version
 `apt-cache policy <package>` shows, or use `<package>=<version>*`.
 
-## Run
+## Run and test
 
 ```bash
 make all          # make tasks + make web-test; green from a fresh clone
@@ -71,6 +71,8 @@ scripts/run_task.sh cobol-persist-balance alternative   # expect PASS
 scripts/run_task.sh cobol-persist-balance mutant/ignore-account-file   # expect FAIL
 ```
 
+`noop` applies no changes; Harbor's equivalent agent is called `nop`.
+
 Logs land in `runs/<task-id>/<mode>/`: the full pytest output and the Harbor
 reward file.
 
@@ -78,7 +80,7 @@ Solve a task yourself, or hand it to an agent:
 
 ```bash
 scripts/try_task.sh fix-teller-balance-errors start   # build and start the container
-scripts/try_task.sh fix-teller-balance-errors shell   # work in it as user app
+scripts/try_task.sh fix-teller-balance-errors shell   # work in it as the `app` user
 scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and grade
 scripts/try_task.sh fix-teller-balance-errors stop
 ```
@@ -108,9 +110,9 @@ both endpoints and every error case.
 - `GET /api/tasks/:id` — the full statement, environment, difficulty note, time
   estimates, and the recorded verification results.
 
-The detail view shows the statement, the difficulty note, and the stretch item:
-the verification table, the mutants table, the Harbor rewards, and the blind
-solver trial with the sentence about what one attempt can and cannot show.
+The detail view shows the statement, environment, difficulty note and time
+estimates, plus the verification results: the mode table, the mutants table, the
+Harbor rewards and the blind solver trial.
 
 ## How the graders resist shortcuts
 
@@ -150,8 +152,8 @@ catch close misses and not only obvious ones.
 
 ## Limits
 
-Each task was attempted once by a fresh Claude agent that saw only the
-statement and the container. Both passed the real grader on the first attempt.
+Each task was attempted once by a fresh Claude agent (on a subscription I
+already had, so no added cost) that saw only the statement and the container. Both passed the real grader on the first attempt.
 That shows
 the statements are complete and the graders accept more than one
 implementation; it does not establish a pass rate or a difficulty level. The
@@ -161,10 +163,8 @@ they produced, and what I would do next.
 
 ## Licence
 
-My work in this repo is MIT (`LICENSE`). The vendored COBOL is MIT,
-Copyright (c) GitHub, Inc.; its licence and provenance are in
-`vendor/accounting-cobol/`. Mine are the task designs, the statements, the
-graders, the shortcut and mutant checks, the Docker packaging, the scripts and
-the page. The three upstream `.cob` files are not mine and are vendored
-unchanged; `tasks/*/environment/src/cobol/` holds byte-identical copies of the
-same MIT files, so each task image builds from them.
+My work in this repo is MIT (`LICENSE`): the task designs, statements, graders,
+shortcut and mutant checks, Docker packaging, scripts and page. The three
+upstream `.cob` files are GitHub, Inc.'s, MIT, vendored unchanged (with
+byte-identical copies in `tasks/*/environment/src/cobol/`); licence and
+provenance are in `vendor/accounting-cobol/`.

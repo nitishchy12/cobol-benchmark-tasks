@@ -2,7 +2,7 @@
 # Solve a task by hand (or with an agent) in a long-lived container, then grade it.
 #
 # Usage: scripts/try_task.sh <task-id> start   build the image and start the container
-#        scripts/try_task.sh <task-id> shell   open a shell in it as user app
+#        scripts/try_task.sh <task-id> shell   open a shell in it as the `app` user
 #        scripts/try_task.sh <task-id> grade   copy the tests in and run the grader
 #        scripts/try_task.sh <task-id> stop    remove the container
 #
