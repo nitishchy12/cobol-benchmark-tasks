@@ -103,7 +103,7 @@ copies the tests in afterwards and grades as root with no network.
 | Task | oracle | noop | shortcut | alternative | Harbor oracle | Harbor nop |
 |------|--------|------|----------|-------------|---------------|------------|
 | cobol-persist-balance | PASS (18/18) | FAIL (16 failed) | FAIL (16 failed) | PASS (18/18) | 1.0 | 0.0 |
-| fix-teller-balance-errors | PASS (73/73) | FAIL (69 failed) | FAIL (1 failed, 71 skipped) | PASS (73/73) | 1.0 | 0.0 |
+| fix-teller-balance-errors | PASS (73/73) | FAIL (69 failed) | FAIL (1 failed, 1 passed, 71 skipped) | PASS (73/73) | 1.0 | 0.0 |
 
 Each task's alternative solution takes a different route from the reference
 one, so the graders are not tied to one implementation. Task A's alternative
@@ -284,7 +284,8 @@ rules, and I reviewed every result in this repo. Where I corrected it:
 
 - The Task A design did not keep its sessions inside its own scope, so Task B's
   bugs could fail a correct solution; I limited them to valid amounts ending with
-  option 4 and added `test_sessions_stay_inside_task_scope`.
+  option 4 and added a scope check (`check_sessions_in_scope()`, run when the
+  grader is imported).
 - The Task B draft did not state the exact amount format; I added it and kept
   hidden cases to the forms it states.
 - The Task A draft did not fix the file format; I stated it for writing and

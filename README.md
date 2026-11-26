@@ -85,7 +85,7 @@ Solve a task yourself, or hand it to an agent:
 ```bash
 scripts/try_task.sh fix-teller-balance-errors start   # build and start the container
 scripts/try_task.sh fix-teller-balance-errors shell   # work in it as the `app` user
-scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and grade
+scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and grade (closes any open shell)
 scripts/try_task.sh fix-teller-balance-errors stop
 ```
 

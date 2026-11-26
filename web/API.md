@@ -74,7 +74,7 @@ Tasks are sorted by id.
 }
 ```
 
-`statement` and `difficultyNote` are shortened above. `results` is `null` when
+`statement`, `difficultyNote`, `mutants` and `checks` are shortened above. `results` is `null` when
 `results/results.json` is missing or has no entry for the task. Inside it,
 `mutants`, `checks`, `harbor`, `solverTrial` and `notes` are `null` when absent.
 
