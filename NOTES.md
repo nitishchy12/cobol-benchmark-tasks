@@ -1,5 +1,13 @@
 # Notes
 
+- Checked: every mode, mutant and Harbor run, a blind trial per task, and the
+  page; see [Verification](#verification), [Mutation check](#mutation-check),
+  [Blind trial](#blind-trial) and [Page checks](#page-checks).
+- Changed: the statement and grader fixes those checks led to; see
+  [Blind trial](#blind-trial) and [AI tools](#ai-tools).
+- Next: more attempts across more models, then harder hidden scenarios; see
+  [What I would do next](#what-i-would-do-next).
+
 ## Codebase
 
 The tasks use the COBOL account management program from
@@ -7,11 +15,11 @@ The tasks use the COBOL account management program from
 licensed (GitHub, Inc.) and is 99 lines across three programs. It is vendored unchanged
 in `vendor/accounting-cobol/`; `SOURCE.md` there has the URL, commit and file hashes.
 
-I picked it because the whole codebase fits the size limit, it builds with Ubuntu's
+I picked it because the whole codebase is 99 lines in total, it builds with Ubuntu's
 `gnucobol3` package alone, and it reads stdin, so a grader can drive it with any input.
 It also has real defects, confirmed in Docker, so neither task needs a planted bug:
 
-- A credit of 999999 on a 1000.00 balance wraps to 999.00.
+- A credit of 999999 on a 1000.00 balance wraps to 000999.00.
 - `abc` is accepted as a 0.00 credit, and a debit of `-50` is treated as 50.
 - When stdin ends, the menu loops forever instead of exiting.
 - The balance is kept in memory only, so every run starts at 1000.00.
@@ -23,7 +31,8 @@ Other candidates I built and rejected:
 - `shamrice/COBOL-Examples` (MIT): syntax demos with hard-coded data.
 - Fortran (`TMscore.f`, `ct6502/wavelets`, `fortlife`): workable, but either too large,
   under a custom licence, or hard to grade from their output.
-- `openmainframeproject/cobol-programming-course`: CC-BY-4.0, not on the allowed list.
+- `openmainframeproject/cobol-programming-course`: CC-BY-4.0 rather than a software
+  licence, so I left it out.
 
 ## Task decisions
 
@@ -33,7 +42,7 @@ Other candidates I built and rejected:
 - Operations passes 4- and 5-byte literals (`'READ'`, `'WRITE'`) into DataProgram's
   6-byte parameter, so DataProgram never matches either branch and the balance
   really lives in Operations. Task A keeps this latent bug. A solver who adds file
-  I/O only to `data.cob` sees the ticket's own example fail at once.
+  I/O only to `data.cob` sees the statement's own example fail at once.
 - COBOL `ACCEPT` pads input with spaces, so trailing spaces cannot be told apart
   from padding. Task B therefore ignores spaces at the end of an amount line;
   a space before or inside the number is invalid.
@@ -120,30 +129,32 @@ all as expected
       Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 338ms
+✓ built in 480ms
 ```
+
+`make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
+agents (if the harbor CLI is installed), and rewrites `results/results.json`.
+
+## Page checks
 
 Phone width: headless Chrome screenshots at 390x844 showed the list and both
 detail pages readable, but the result tables ran past the right edge because no
 cell could wrap. After letting cells wrap, both tables fit the screen and code
 blocks scroll inside their box.
 
-`make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
-agents (if the harbor CLI is installed), and rewrites `results/results.json`.
-
 ## Blind trial
 
-Each task was attempted once by a fresh Claude agent (my existing
-subscription, no extra spend) with access only to the statement and the
+Each task was attempted once by a fresh Claude agent, on a subscription I
+already had, so it added no cost. It had access only to the statement and the
 environment. It got `instruction.md` and a running task container with no
 network; it never saw the solutions, checks or graders. Its tool calls were
 reviewed afterwards: it read only the statement, its scratch folder and the
 container. Its final container was then graded with the real grader.
 
-- Task A: reward 1 (17/17) in about 9 tool calls. It found the `'READ'`/`'WRITE'`
+- Task A: reward 1 (17/17) in 9 tool calls. It found the `'READ'`/`'WRITE'`
   literal bug and lost time on an `IF`/`ELSE IF` chain that fell through into
   new code. It asked what to do with an empty or damaged balance file.
-- Task B: reward 1 (71/71) in about 14 tool calls. It lost time on lines past
+- Task B: reward 1 (71/71) in 14 tool calls. It lost time on lines past
   column 72, the reserved word `CH`, and the same `IF`/`ELSE IF` fall-through.
   It asked whether lines over 15 characters must be rejected and whether tabs
   count as trailing whitespace. It also said `ACCEPT ... ON EXCEPTION` reported
@@ -171,8 +182,8 @@ expected):
 
 ## What I would do next
 
-The blind solver passed both tasks on its first attempt. That shows the statements
-are complete, but not that the tasks are hard enough for a benchmark.
+The blind solver passed both tasks on its first attempt. That suggests the
+statements are complete, but not that the tasks are hard enough for a benchmark.
 Next I would run several attempts across several models to get a real pass rate.
 If it is high, I would add harder hidden scenarios: for Task A, concurrent runs
 against the same file and a crash between read and write; for Task B, more edge
@@ -196,16 +207,15 @@ listed below.
 
 Corrections I made during the session:
 
-- Keep `.claude/` out of the repo through `.git/info/exclude`, not `.gitignore`.
-- Write docs, code, commits and task statements in a plain, hand-written style.
-- Task A sessions must use only valid amounts and end with option 4, so Task B's bugs
-  cannot fail a correct Task A solution; add a test that checks this.
-- Task B must state the exact accepted amount format, and hidden cases may only use
-  input forms the ticket states.
-- Task A must state the exact file format for writing and reading, and that the
-  directory in `ACCOUNT_FILE` always exists.
-- Task B time limit raised from 2 s to 5 s per session, measured after the build.
-- Task B's grader reports modified protected files as one clear failure, not 70 errors.
-- Merge the mutant sets and add a mutation check plus a one-command `make all`.
-- Task A's grader must require the trailing newline when the program writes the file
-  (the gap the mutation check found).
+- The Task A design did not keep its sessions inside its own scope, so Task B's
+  bugs could fail a correct solution; I limited them to valid amounts ending with
+  option 4 and added `test_sessions_stay_inside_task_scope`.
+- The Task B draft did not state the exact amount format; I added it and kept
+  hidden cases to the forms it states.
+- The Task A draft did not fix the file format; I stated it for writing and
+  reading, and that the directory always exists.
+- The draft used a 2 s session limit; I raised it to 5 s, measured after the
+  build, so a slow machine cannot fail a correct solution.
+- A protected-file change produced 70 errors; it now reports one clear failure.
+- The grader accepted a written file with no trailing newline, found by the
+  mutation check; it now requires it.
