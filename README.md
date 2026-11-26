@@ -45,6 +45,10 @@ NOTES.md                  what I checked, what I changed, what I would do next
 
 Nothing else is needed, and nothing in this repo costs money to run.
 
+Package versions in the Dockerfiles are pinned on purpose for reproducibility;
+if the Ubuntu archive has moved on and a build fails, drop the patch suffix from
+the pinned version.
+
 ## Run
 
 ```bash
