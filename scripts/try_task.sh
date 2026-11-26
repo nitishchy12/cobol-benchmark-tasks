@@ -23,6 +23,10 @@ fi
 
 case "$action" in
   start)
+    if docker container inspect "$container" >/dev/null 2>&1; then
+      echo "$container already exists; use '$0 $task_id shell', or '$0 $task_id stop' to start over" >&2
+      exit 1
+    fi
     docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null
     docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null
     echo "started $container; open a shell with: $0 $task_id shell"
@@ -31,10 +35,13 @@ case "$action" in
     docker exec -it --workdir /app "$container" bash
     ;;
   grade)
+    # Grade as root, like Harbor's verifier, then take the tests out again so
+    # the work can continue without them in the container.
     docker exec --user root "$container" rm -rf /tests
     docker cp "$task_dir/tests" "$container:/tests"
-    docker exec --workdir /app "$container" bash /tests/test.sh | tail -n 15
-    reward="$(docker exec "$container" cat /logs/verifier/reward.txt)"
+    docker exec --user root "$container" bash /tests/test.sh | tail -n 15
+    reward="$(docker exec --user root "$container" cat /logs/verifier/reward.txt)"
+    docker exec --user root "$container" rm -rf /tests
     echo "$task_id: reward $reward"
     ;;
   stop)

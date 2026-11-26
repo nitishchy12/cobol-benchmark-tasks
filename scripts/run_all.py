@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Run every mode and every mutant for every task, plus Harbor's oracle and
-nop agents, and write the outcome to results/results.json.
+"""Run every mode, every mutant and every extra shortcut check for every task,
+plus Harbor's oracle and nop agents, and write the outcome to
+results/results.json.
 
 Usage: python3 scripts/run_all.py [--no-harbor] [--no-write]
 
 --no-write checks everything but leaves results/results.json alone.
 
-Hand-written fields in results.json ("solver_trial", "notes") are kept.
+Hand-written fields in results.json ("solver_trial", "notes") are kept, and so
+are the last Harbor results when Harbor is not run this time.
 """
 
 import json
@@ -29,11 +31,18 @@ def mutant_names(task_id):
     return sorted(p.stem for p in mutants.glob("*.sh")) if mutants.is_dir() else []
 
 
+def check_names(task_id):
+    """Extra shortcut attempts: checks/*.sh other than the two fixed modes."""
+    checks = ROOT / "tasks" / task_id / "checks"
+    return sorted(p.stem for p in checks.glob("*.sh") if p.stem not in EXPECTED)
+
+
 def describe(script):
-    # Second line of a mutant script: "# Mutant: <what it gets wrong>."
+    # Second line of a mutant or check script: "# Mutant: ..." or "# Check: ...".
     for line in script.read_text().splitlines()[1:3]:
         if line.startswith("#"):
-            return line.lstrip("# ").removeprefix("Mutant: ").strip()
+            text = line.lstrip("# ")
+            return text.removeprefix("Mutant: ").removeprefix("Check: ").strip()
     return ""
 
 
@@ -104,10 +113,18 @@ def main():
             )
             entry["mutants"][name] = outcome
             print(f"{task_id} mutant/{name}: {outcome['result']}")
+        entry["checks"] = {}
+        for name in check_names(task_id):
+            outcome = run_mode(task_id, name, expected="FAIL")
+            outcome["description"] = describe(ROOT / "tasks" / task_id / "checks" / f"{name}.sh")
+            entry["checks"][name] = outcome
+            print(f"{task_id} {name}: {outcome['result']}")
         if use_harbor:
             entry["harbor"] = {agent: run_harbor(task_id, agent) for agent in HARBOR_AGENTS}
             for agent, outcome in entry["harbor"].items():
                 print(f"{task_id} harbor {agent}: reward {outcome['reward']}")
+        elif "harbor" in previous.get(task_id, {}):
+            entry["harbor"] = previous[task_id]["harbor"]
         for field in KEPT_FIELDS:
             if field in previous.get(task_id, {}):
                 entry[field] = previous[task_id][field]
@@ -121,12 +138,12 @@ def main():
     all_ok = all(
         m["result"] == m["expected"]
         for t in tasks
-        for group in ("modes", "mutants")
+        for group in ("modes", "mutants", "checks")
         for m in t.get(group, {}).values()
-    ) and all(
+    ) and (not use_harbor or all(
         h["reward"] == h["expected_reward"] and h["errors"] == 0
         for t in tasks for h in t.get("harbor", {}).values()
-    )
+    ))
     print("all as expected" if all_ok else "MISMATCH")
     return 0 if all_ok else 1
 

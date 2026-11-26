@@ -8,6 +8,7 @@
 #   alternative  run checks/alternative.sh           (expected: PASS)
 #   mutant/NAME  run checks/mutants/NAME.sh          (expected: FAIL)
 #                (a mutant is solve.sh plus one small wrong change)
+#   NAME         run checks/NAME.sh, another shortcut attempt (expected: FAIL)
 #
 # Prints "PASS (reward 1)" or "FAIL (reward 0)". Exit code is 0 on PASS, 1 on FAIL,
 # 2 on usage or infrastructure errors.
@@ -19,7 +20,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 task_dir="$root/tasks/$task_id"
 
 if [[ -z "$task_id" || ! -d "$task_dir" ]]; then
-  echo "usage: $0 <task-id> <oracle|noop|shortcut|alternative|mutant/NAME>" >&2
+  echo "usage: $0 <task-id> <oracle|noop|shortcut|alternative|mutant/NAME|NAME>" >&2
   exit 2
 fi
 
@@ -29,7 +30,7 @@ case "$mode" in
   alternative) mode_script="$task_dir/checks/alternative.sh" ;;
   mutant/*)    mode_script="$task_dir/checks/mutants/${mode#mutant/}.sh" ;;
   noop)        mode_script="" ;;
-  *) echo "unknown mode: $mode" >&2; exit 2 ;;
+  *)           mode_script="$task_dir/checks/$mode.sh" ;;
 esac
 
 # The task image must start from the vendored, unmodified COBOL sources.
@@ -64,14 +65,19 @@ if [[ -n "$mode_script" ]]; then
     || { echo "mode script failed" >&2; exit 2; }
 fi
 
-# Tests reach the container only now, after the agent phase.
+# Tests reach the container only now, after the agent phase, and run as root
+# like Harbor's verifier ([verifier] user = "root").
 docker cp "$task_dir/tests" "$container:/tests"
-docker exec "$container" mkdir -p /logs/verifier
-docker exec --workdir /app "$container" bash /tests/test.sh || true
+docker exec --user root "$container" bash /tests/test.sh || true
 
 rm -rf "$log_dir" && mkdir -p "$log_dir"
 docker cp "$container:/logs/verifier/." "$log_dir/"
-reward="$(tr -d '[:space:]' < "$log_dir/reward.txt" 2>/dev/null || echo 0)"
+# Harbor reads reward.json before reward.txt; do the same.
+if [[ -f "$log_dir/reward.json" ]]; then
+  reward="$(python3 -c 'import json,sys; print(int(json.load(open(sys.argv[1]))["reward"]))' "$log_dir/reward.json" 2>/dev/null || echo 0)"
+else
+  reward="$(tr -d '[:space:]' < "$log_dir/reward.txt" 2>/dev/null || echo 0)"
+fi
 
 if [[ "$reward" == "1" ]]; then
   echo "$task_id $mode: PASS (reward 1)"
