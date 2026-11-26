@@ -5,13 +5,13 @@ Tellers and the overnight batch job reported problems with the account program i
 - A teller credited 999999 to an account holding 1000.00 and the balance showed 000999.00 afterwards.
 - Typing `abc` as an amount was accepted (booked as 0.00), and a debit of `-50` went through as 50.
 - A large valid amount, 123456.78, was booked as a different amount.
-- The overnight job pipes its commands into the program on stdin. When its input runs out the program keeps printing the menu and never exits, so the job has to be killed.
+- The overnight job pipes its commands into the program on stdin. When its input runs out, the program keeps printing the menu and never exits, so the job has to be killed.
 
 Please fix the program so it behaves as follows.
 
 ## Amounts
 
-An amount is one or more digits, optionally followed by a dot and one or two digits, for example `100`, `100.5`, `100.50` or `007`. Spaces at the end of the line are ignored. Anything else is invalid, including a `+` or `-` sign, a space before or inside the number, letters, commas, an empty line, `100.`, `.50` and three decimals. A valid amount must also be greater than 0 and at most 999999.99. Input lines are at most 15 characters long and never contain tabs, so you don't need to handle longer lines or tabs.
+An amount is one or more digits, optionally followed by a dot and one or two digits, for example `100`, `100.5`, `100.50` or `007`. Spaces at the end of the line are ignored. Anything else is invalid, including a `+` or `-` sign, a space before or inside the number, letters, commas, an empty line, `100.`, `.50` and an amount with three decimals such as `1.125`. A valid amount must also be greater than 0 and at most 999999.99. Input lines are at most 15 characters long and never contain tabs, so you don't need to handle longer lines or tabs.
 
 ## Required behaviour
 
