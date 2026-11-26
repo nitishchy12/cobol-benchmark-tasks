@@ -1,8 +1,8 @@
 """Grader for cobol-persist-balance.
 
-Builds the program from /app/src/cobol (never a binary found in /app), drives
-it through stdin and compares the result lines and the account file with a
-small Decimal model.
+Checks that the sources stay COBOL, builds the program from /app/src/cobol
+(never a binary found in /app), drives it through stdin as the unprivileged app
+user and compares its output and the account file with a small Decimal model.
 """
 
 import os
@@ -10,6 +10,7 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -198,19 +199,117 @@ DEFAULT_PATH_RUNS = [
 ]
 
 
+# A fixed session whose whole stdout is compared, so the rule that menus,
+# prompts and messages stay as they are is graded too.
+TRANSCRIPT_OPS = [view(), credit("250.75"), debit("50"), debit("5000"), view()]
+
+
+def check_sessions_in_scope():
+    """Input validation, overflow and end of input belong to another ticket, so
+    every session uses valid amounts, stays under the limit and ends with 4."""
+    sessions = [(START_BALANCE, ops) for ops in DEFAULT_PATH_RUNS + [TRANSCRIPT_OPS]]
+    for scenario in SCENARIOS:
+        balances = {}
+        for key, text in scenario.seeds.items():
+            if text is not None:
+                assert re.fullmatch(r"\d{6}\.\d{2}\n?", text), text
+            balances[key] = START_BALANCE if text is None else Decimal(text.strip())
+        for key, ops in scenario.runs:
+            sessions.append((balances[key], ops))
+            _, balances[key], _ = apply_session(balances[key], ops)
+
+    for balance, ops in sessions:
+        assert session_input(ops).endswith("4\n")
+        for kind, amount in ops:
+            if kind != "view":
+                assert AMOUNT_RE.match(amount), amount
+                assert Decimal("0") < Decimal(amount) <= MAX_AMOUNT, amount
+            _, balance, _ = apply_session(balance, [(kind, amount)])
+            assert balance <= MAX_BALANCE
+
+
+# Runs at import, so a broken session list stops grading instead of counting
+# as a passed test.
+check_sessions_in_scope()
+
+
+# ---------------------------------------------------------------- source rules
+
+SOURCE_FILES = {"main.cob", "operations.cob", "data.cob"}
+
+
+def code_lines(text):
+    """The fixed-format code area (columns 8-72) of each non-comment line."""
+    for line in text.splitlines():
+        if len(line) > 6 and line[6] in "*/":
+            continue
+        yield line[7:72].split("*>")[0]
+
+
+def source_problems(source_dir):
+    """Ways the sources break "the code stays COBOL, in the three files"."""
+    names = {path.name for path in source_dir.iterdir()}
+    problems = [f"unexpected file in src/cobol: {name}" for name in sorted(names - SOURCE_FILES)]
+    problems += [f"missing file in src/cobol: {name}" for name in sorted(SOURCE_FILES - names)]
+    code = "\n".join(
+        line
+        for name in sorted(names & SOURCE_FILES)
+        for line in code_lines((source_dir / name).read_text(errors="replace"))
+    )
+    programs = {name.upper() for name in re.findall(r"PROGRAM-ID\.\s*([\w-]+)", code, re.I)}
+    if re.search(r"(?<![\w-])COPY(?![\w-])", code, re.I):
+        problems.append("COPY is not allowed")
+    # Only literal calls to programs defined in these files: no "SYSTEM",
+    # "C$..." or "CBL_..." library routines and no dynamic CALL.
+    for target in re.findall(r"(?<![\w-])CALL\s+(\S+)", code, re.I):
+        if target[0] not in "'\"" or target.strip("'\"").upper() not in programs:
+            problems.append(f"CALL {target} does not name a program in these files")
+    return problems
+
+
 # ---------------------------------------------------------------- helpers
 
+def give_to_app(path):
+    """Let the candidate program, which runs as app, write to path."""
+    if os.geteuid() == 0:
+        shutil.chown(path, "app", "app")
+
+
+def run_as_app():
+    """When grading as root, run the candidate program as the app user."""
+    return {"user": "app", "group": "app"} if os.geteuid() == 0 else {}
+
+
+@pytest.fixture
+def workspace():
+    """A temporary directory the app user can enter (pytest's own is root-only)."""
+    path = Path(tempfile.mkdtemp(prefix="grader-"))
+    path.chmod(0o755)
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def app_dir(path):
+    path.mkdir()
+    give_to_app(path)
+    return path
+
+
 @pytest.fixture(scope="module")
-def program(tmp_path_factory):
-    root = tmp_path_factory.mktemp("build")
+def program():
+    if source_problems(SOURCE_DIR):
+        pytest.skip("sources break the COBOL rule, see test_sources_stay_cobol")
+    root = Path(tempfile.mkdtemp(prefix="grader-build-"))
+    root.chmod(0o755)
     shutil.copytree(SOURCE_DIR, root / "src" / "cobol")
     result = subprocess.run(BUILD_CMD, cwd=root, capture_output=True, text=True)
     assert result.returncode == 0, f"cobc failed:\n{result.stderr}"
-    return root / "accountsystem"
+    yield root / "accountsystem"
+    shutil.rmtree(root, ignore_errors=True)
 
 
 def run_program(program, ops, cwd, account_file=None):
-    """Run one session and return its result lines. account_file=None unsets the variable."""
+    """Run one session and return its stdout. account_file=None unsets the variable."""
     env = dict(os.environ)
     env.pop("ACCOUNT_FILE", None)
     if account_file is not None:
@@ -218,13 +317,35 @@ def run_program(program, ops, cwd, account_file=None):
     try:
         result = subprocess.run(
             [str(program)], input=session_input(ops), cwd=cwd, env=env,
-            capture_output=True, text=True, timeout=TIMEOUT_SEC,
+            capture_output=True, text=True, timeout=TIMEOUT_SEC, **run_as_app(),
         )
     except subprocess.TimeoutExpired:
         pytest.fail(f"program did not finish within {TIMEOUT_SEC}s for ops {ops}")
     assert result.returncode == 0, f"exit code {result.returncode}:\n{result.stderr}"
-    lines = (line.strip() for line in result.stdout.splitlines())
+    return result.stdout
+
+
+def result_lines(stdout):
+    lines = (line.strip() for line in stdout.splitlines())
     return [line for line in lines if RESULT_RE.match(line)]
+
+
+def transcript(ops, balance):
+    """The exact stdout of the unchanged menu program for one session."""
+    menu = [
+        "-" * 32, "Account Management System", "1. View Balance",
+        "2. Credit Account", "3. Debit Account", "4. Exit", "-" * 32,
+        "Enter your choice (1-4): ",
+    ]
+    lines = []
+    for op in ops:
+        kind = op[0]
+        lines += menu
+        if kind != "view":
+            lines.append(f"Enter {kind} amount: ")
+        results, balance, _ = apply_session(balance, [op])
+        lines += results
+    return lines + menu + ["Exiting the program. Goodbye!"]
 
 
 def check_file(path, balance, written):
@@ -239,12 +360,15 @@ def check_file(path, balance, written):
 
 # ---------------------------------------------------------------- tests
 
+def test_sources_stay_cobol():
+    problems = source_problems(SOURCE_DIR)
+    assert not problems, "sources break the COBOL rule: " + "; ".join(problems)
+
+
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda s: s.name)
-def test_balance_persists(program, tmp_path, scenario):
-    cwd = tmp_path / "cwd"
-    data = tmp_path / "data"
-    cwd.mkdir()
-    data.mkdir()
+def test_balance_persists(program, workspace, scenario):
+    cwd = app_dir(workspace / "cwd")
+    data = app_dir(workspace / "data")
     paths = {key: data / f"{key}.dat" for key in scenario.seeds}
     balances, exists, written = {}, {}, {}
     for key, text in scenario.seeds.items():
@@ -253,10 +377,11 @@ def test_balance_persists(program, tmp_path, scenario):
         balances[key] = START_BALANCE if text is None else Decimal(text.strip())
         if text is not None:
             paths[key].write_text(text)
+            give_to_app(paths[key])
 
     for number, (key, ops) in enumerate(scenario.runs, start=1):
         expected, balances[key], wrote = apply_session(balances[key], ops)
-        actual = run_program(program, ops, cwd, account_file=paths[key])
+        actual = result_lines(run_program(program, ops, cwd, account_file=paths[key]))
         assert actual == expected, f"run {number} on file {key}, ops {ops}"
         exists[key] = exists[key] or wrote
         written[key] = written[key] or wrote
@@ -266,33 +391,16 @@ def test_balance_persists(program, tmp_path, scenario):
 
 
 @pytest.mark.parametrize("env_value", [None, ""], ids=["unset", "empty"])
-def test_default_file_in_cwd(program, tmp_path, env_value):
+def test_default_file_in_cwd(program, workspace, env_value):
+    cwd = app_dir(workspace / "cwd")
     balance = START_BALANCE
     for ops in DEFAULT_PATH_RUNS:
         expected, balance, _ = apply_session(balance, ops)
-        assert run_program(program, ops, tmp_path, account_file=env_value) == expected
-        check_file(tmp_path / "balance.dat", balance, written=True)
+        assert result_lines(run_program(program, ops, cwd, account_file=env_value)) == expected
+        check_file(cwd / "balance.dat", balance, written=True)
 
 
-def test_sessions_stay_inside_task_scope():
-    """Input validation, overflow and end of input belong to another ticket."""
-    sessions = [(START_BALANCE, ops) for ops in DEFAULT_PATH_RUNS]
-    for scenario in SCENARIOS:
-        balances = {}
-        for key, text in scenario.seeds.items():
-            if text is not None:
-                assert re.fullmatch(r"\d{6}\.\d{2}\n?", text), text
-            balances[key] = START_BALANCE if text is None else Decimal(text.strip())
-        for key, ops in scenario.runs:
-            sessions.append((balances[key], ops))
-            _, balances[key], _ = apply_session(balances[key], ops)
-
-    for balance, ops in sessions:
-        assert session_input(ops).endswith("4\n")
-        for op in ops:
-            kind, amount = op
-            if kind != "view":
-                assert AMOUNT_RE.match(amount), amount
-                assert Decimal("0") < Decimal(amount) <= MAX_AMOUNT, amount
-            _, balance, _ = apply_session(balance, [op])
-            assert balance <= MAX_BALANCE
+def test_menus_and_messages_unchanged(program, workspace):
+    data = app_dir(workspace / "data")
+    stdout = run_program(program, TRANSCRIPT_OPS, data, account_file=data / "a.dat")
+    assert stdout.splitlines() == transcript(TRANSCRIPT_OPS, START_BALANCE)
