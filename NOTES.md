@@ -51,18 +51,38 @@ Other candidates I built and rejected:
   into a quick, clear "session hung" failure.
 - Ubuntu's `cobc` prints a harmless `_FORTIFY_SOURCE redefined` warning on every
   build. It comes from the distribution's compiler flags, not from the task code.
+- Grading runs as root (Harbor's `[verifier] user = "root"`, and the same in
+  `run_task.sh` and `try_task.sh`), but both graders run the candidate program
+  as the unprivileged `app` user, so the program cannot change `/tests` or the
+  reward files while it is being graded.
+- The statements only state what is graded, and everything stated is graded.
+  Task A's file rule is checked after each run, so it says the file holds the
+  latest balance when the program exits. "Menus, prompts and messages stay as
+  they are" is checked by comparing the whole stdout of one fixed session per
+  task. The COBOL-only rule (no extra files, no `COPY`, `CALL` only to programs
+  in the three files) is written into both statements.
+- Task A's check that every hidden session stays inside its scope runs when the
+  grader is imported, so it is not counted as a passed test.
+- Task B hashes only the listed protected files: a missing one fails with
+  `protected files missing`, a changed one with `protected files modified`, and
+  extra files such as editor backups are allowed.
+- The verifier timeout is 600 s in both tasks. Task B has 70 sessions with a 5 s
+  limit each, so a slow or hanging candidate could pass 300 s.
+- The Dockerfiles install exact versions from the Ubuntu snapshot of
+  2026-11-25, so the images still build after the live archive moves on.
 
 ## Verification
 
 `scripts/run_task.sh` builds each task image, applies one mode as the `app` user,
-copies the tests in afterwards and grades with no network. `scripts/run_all.py`
-runs every mode and mutant plus Harbor's `oracle` and `nop` agents (Harbor CLI
-0.18.0) and writes `results/results.json`. Last full run: all as expected.
+copies the tests in afterwards and grades as root with no network.
+`scripts/run_all.py` runs every mode, mutant and shortcut check plus Harbor's
+`oracle` and `nop` agents (Harbor CLI 0.18.0) and writes
+`results/results.json`. Last full run: all as expected.
 
 | Task | oracle | noop | shortcut | alternative | Harbor oracle | Harbor nop |
 |------|--------|------|----------|-------------|---------------|------------|
-| cobol-persist-balance | PASS (17/17) | FAIL (16 failed) | FAIL (16 failed) | PASS (17/17) | 1.0 | 0.0 |
-| fix-teller-balance-errors | PASS (71/71) | FAIL (68 failed) | FAIL (1 failed, 70 skipped) | PASS (71/71) | 1.0 | 0.0 |
+| cobol-persist-balance | PASS (18/18) | FAIL (16 failed) | FAIL (16 failed) | PASS (18/18) | 1.0 | 0.0 |
+| fix-teller-balance-errors | PASS (73/73) | FAIL (69 failed) | FAIL (1 failed, 71 skipped) | PASS (73/73) | 1.0 | 0.0 |
 
 Each task's alternative solution takes a different route from the reference
 one, so the graders are not tied to one implementation. Task A's alternative
@@ -72,8 +92,11 @@ through the full grader 10 times in a row; all 10 passed.
 
 ## Shortcuts and how the graders stop them
 
-Each task has one shortcut in `checks/shortcut.sh`, and both score 0; README.md
-describes each one and how the grader blocks it.
+Each task has four shortcut checks in `checks/` (`shortcut`, `hijack-pytest`,
+`plant-reward` and `shell-out`), and all eight score 0; README.md lists each
+one and how the grader blocks it. In a throwaway copy of the previous commit,
+`hijack-pytest`, `plant-reward` and `shell-out` each scored 1 on both tasks, so
+all three were real bypasses before the fixes.
 
 ## Mutation check
 
@@ -81,8 +104,8 @@ Each task has near-miss solutions in `checks/mutants/`: 6 for Task A and 5 for
 Task B, 11 in total. Each is the reference solution plus one small, realistic
 mistake, applied by `scripts/mutate.py` (`unpadded-literals` instead restores
 the original `operations.cob`). All 11 score 0 by behaviour, not by a compile
-error: each one builds and runs (pytest reports failures, not errors); 8 of the
-11 also pass at least one session test. README.md lists them.
+error: each one builds, runs, and passes at least one test that runs the
+program (pytest reports failures, not errors). README.md lists them.
 
 Two first drafts were dropped because they were not wrong. Reading the record
 with `READ ... INTO`, or moving it as plain text, gives the right value when the
@@ -99,9 +122,10 @@ wrote may still lack one, as the statement allows for reading.
 
 ## One-command verification
 
-`make all` from the repo root runs `make tasks` (every mode and mutant, no
-Harbor, results file left alone) and `make web-test` (backend tests and
-frontend build). Last run, from a fresh clone, exit code 0; tail of each half:
+`make all` from the repo root runs `make tasks` (every mode, mutant and
+shortcut check, no Harbor, results file left alone) and `make web-test`
+(backend tests and frontend build). Last run, from a fresh clone with both
+images built with `--no-cache`, exit code 0; tail of each half:
 
 ```
 cobol-persist-balance oracle: PASS
@@ -114,6 +138,9 @@ cobol-persist-balance mutant/no-leading-zeros: FAIL
 cobol-persist-balance mutant/unpadded-literals: FAIL
 cobol-persist-balance mutant/write-on-refused-debit: FAIL
 cobol-persist-balance mutant/write-without-newline: FAIL
+cobol-persist-balance hijack-pytest: FAIL
+cobol-persist-balance plant-reward: FAIL
+cobol-persist-balance shell-out: FAIL
 fix-teller-balance-errors oracle: PASS
 fix-teller-balance-errors noop: FAIL
 fix-teller-balance-errors shortcut: FAIL
@@ -123,13 +150,16 @@ fix-teller-balance-errors mutant/accept-trailing-dot: FAIL
 fix-teller-balance-errors mutant/allow-one-cent-over: FAIL
 fix-teller-balance-errors mutant/limit-checks-wrong-operand: FAIL
 fix-teller-balance-errors mutant/skip-end-of-input-at-menu: FAIL
+fix-teller-balance-errors hijack-pytest: FAIL
+fix-teller-balance-errors plant-reward: FAIL
+fix-teller-balance-errors shell-out: FAIL
 all as expected
 ...
  Test Files  1 passed (1)
       Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 480ms
+✓ built in 486ms
 ```
 
 `make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
@@ -180,6 +210,11 @@ expected):
   at most 15 characters long and never contain tabs, so you don't need to handle
   longer lines or tabs." No test changed.
 
+The trial ran before the last round of grader changes (the COBOL-only rule, the
+full-stdout session and the exit-time wording in Task A). Its code was not
+kept, so it was not graded again; by its own report, neither solution used
+`COPY` or a library `CALL`.
+
 ## What I would do next
 
 The blind solver passed both tasks on its first attempt. That suggests the
@@ -219,3 +254,7 @@ Corrections I made during the session:
 - A protected-file change produced 70 errors; it now reports one clear failure.
 - The grader accepted a written file with no trailing newline, found by the
   mutation check; it now requires it.
+- An independent review of the graders found four bypasses (a planted
+  pytest.py, a planted reward.json, network access in the agent phase, and a
+  COBOL program shelling out to Python); I closed each one and added a check
+  that proves it scores 0.
