@@ -36,17 +36,23 @@ Tasks are sorted by id.
   "juniorMinutes": 150,
   "statement": "# Keep the account balance between runs\n...",
   "results": {
-    "runDate": "2026-11-26T09:53:28+00:00",
+    "runDate": "2026-11-26T10:58:48+00:00",
     "modes": {
-      "oracle": { "expected": "PASS", "result": "PASS", "pytest": "17 passed" },
-      "noop": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 1 passed" },
-      "shortcut": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 1 passed" },
-      "alternative": { "expected": "PASS", "result": "PASS", "pytest": "17 passed" }
+      "oracle": { "expected": "PASS", "result": "PASS", "pytest": "18 passed" },
+      "noop": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 2 passed" },
+      "shortcut": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 2 passed" },
+      "alternative": { "expected": "PASS", "result": "PASS", "pytest": "18 passed" }
     },
     "mutants": {
       "ignore-account-file": {
-        "expected": "FAIL", "result": "FAIL", "pytest": "14 failed, 3 passed",
+        "expected": "FAIL", "result": "FAIL", "pytest": "14 failed, 4 passed",
         "description": "ignores ACCOUNT_FILE and always uses balance.dat."
+      }
+    },
+    "checks": {
+      "shell-out": {
+        "expected": "FAIL", "result": "FAIL", "pytest": "1 failed, 17 skipped",
+        "description": "replaces main.cob with a COBOL program that CALLs \"SYSTEM\" to run a Python look-alike, so the code is COBOL in name only."
       }
     },
     "harbor": {
