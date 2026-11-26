@@ -135,12 +135,17 @@ fix-teller-balance-errors mutant/limit-checks-wrong-operand: FAIL
 fix-teller-balance-errors mutant/skip-end-of-input-at-menu: FAIL
 all as expected
 ...
- Test Files  2 passed (2)
-      Tests  16 passed (16)
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 346ms
+✓ built in 399ms
 ```
+
+Phone width: headless Chrome screenshots at 390x844 showed the list and both
+detail pages readable, but the result tables ran past the right edge because no
+cell could wrap. After letting cells wrap, both tables fit the screen and code
+blocks scroll inside their box.
 
 `make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
 agents, and rewrites `results/results.json`.
