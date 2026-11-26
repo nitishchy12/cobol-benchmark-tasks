@@ -28,11 +28,11 @@ case "$action" in
       exit 1
     fi
     docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null
-    docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null
+    docker run --detach --name "$container" --network none --user root "$image" sleep infinity >/dev/null
     echo "started $container; open a shell with: $0 $task_id shell"
     ;;
   shell)
-    docker exec -it --workdir /app "$container" bash
+    docker exec -it --user app --workdir /app "$container" bash
     ;;
   grade)
     # Grade as root, like Harbor's verifier, then take the tests out again so

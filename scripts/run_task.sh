@@ -49,7 +49,8 @@ container="$image-${mode//\//-}-$$"
 log_dir="$root/runs/$task_id/$mode"
 
 docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null || exit 2
-docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null || exit 2
+# The container itself runs as root; the agent phase below runs as app.
+docker run --detach --name "$container" --network none --user root "$image" sleep infinity >/dev/null || exit 2
 trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
 
 # Harbor gives the agent a writable /logs/verifier; do the same, so a planted
