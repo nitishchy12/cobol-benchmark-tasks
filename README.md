@@ -107,8 +107,8 @@ both endpoints and every error case.
   estimates, and the recorded verification results.
 
 The detail view shows the statement, the difficulty note, and the stretch item:
-the verification table, the Harbor rewards, and the blind solver trial with the
-sentence about what one attempt can and cannot show.
+the verification table, the mutants table, the Harbor rewards, and the blind
+solver trial with the sentence about what one attempt can and cannot show.
 
 ## How the graders resist shortcuts
 
@@ -154,12 +154,6 @@ implementation; it does not establish a pass rate or a difficulty level. The
 time estimates in `task.toml` are judgement, not measurement. `NOTES.md` has
 the full trial record, the ambiguities the solver raised, the statement fixes
 they produced, and what I would do next.
-
-## AI tools
-
-Claude Code (Opus) was used throughout, and `NOTES.md` lists where I corrected
-it. The blind solver trials used a fresh Claude Code sub-agent on an existing
-subscription, with no extra spend.
 
 ## Licence
 
