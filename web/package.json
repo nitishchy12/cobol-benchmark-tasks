@@ -1,0 +1,11 @@
+{
+  "name": "adzzat-task-page",
+  "private": true,
+  "description": "Sample page that lists the tasks in ../tasks",
+  "scripts": {
+    "setup": "npm ci --prefix server && npm ci --prefix client",
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "start": "npm run setup && npm run build && npm start --prefix server",
+    "test": "npm test --prefix server && npm run build --prefix client"
+  }
+}
