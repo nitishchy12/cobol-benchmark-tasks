@@ -1,13 +1,15 @@
 """Grader for cobol-persist-balance.
 
-Checks that the sources stay COBOL, builds the program from /app/src/cobol
-(never a binary found in /app), drives it through stdin as the unprivileged app
-user and compares its output and the account file with a small Decimal model.
+Copies /app/src/cobol to a root-owned directory first, then checks that copy
+stays COBOL, builds it (never a binary found in /app) and runs the build as the
+unprivileged app user, which may not start other processes. Output and the
+account file are compared with a small Decimal model.
 """
 
 import os
 import random
 import re
+import resource
 import shutil
 import subprocess
 import tempfile
@@ -236,14 +238,60 @@ check_sessions_in_scope()
 # ---------------------------------------------------------------- source rules
 
 SOURCE_FILES = {"main.cob", "operations.cob", "data.cob"}
+LITERAL = re.compile(r"@L(\d+)@")
 
 
-def code_lines(text):
-    """The fixed-format code area (columns 8-72) of each non-comment line."""
-    for line in text.splitlines():
-        if len(line) > 6 and line[6] in "*/":
+def scan_fixed_format(text):
+    """Read fixed-format COBOL. Returns (problems, code, literals): the code area
+    of each line with every string literal, continued ones included, replaced by
+    @Ln@, so nothing inside a literal can pass for a comment, a CALL, a COPY or
+    a PROGRAM-ID."""
+    problems, code, literals = [], [], []
+    quote, current = None, []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if "\t" in line:
+            problems.append(f"line {number}: tab character")
+        if line[72:].strip():
+            problems.append(f"line {number}: text past column 72")
+        if line[:6].strip() and not line[:6].strip().isdigit():
+            problems.append(f"line {number}: text in columns 1-6")
+        indicator, area = line[6:7], line[7:72]
+        if indicator in ("*", "/", "D", "d"):
             continue
-        yield line[7:72].split("*>")[0]
+        if indicator not in ("", " ", "-"):
+            problems.append(f"line {number}: unexpected {indicator!r} in column 7")
+            continue
+        start = 0
+        if quote and indicator == "-":
+            # A continued literal resumes after its opening quote on this line.
+            rest = area.lstrip()
+            start = len(area) - len(rest) + (1 if rest[:1] == quote else 0)
+        elif quote:
+            literals.append("".join(current))
+            quote, current = None, []
+        out = []
+        index = start
+        while index < len(area):
+            char = area[index]
+            if quote:
+                if char == quote and area[index + 1:index + 2] == quote:
+                    current.append(char)  # a doubled quote inside the literal
+                    index += 1
+                elif char == quote:
+                    out.append(f"@L{len(literals)}@")
+                    literals.append("".join(current))
+                    quote, current = None, []
+                else:
+                    current.append(char)
+            elif char in "'\"":
+                quote, current = char, []
+            else:
+                out.append(char)
+            index += 1
+        code.append("".join(out))
+    if quote:
+        problems.append("unterminated literal at end of file")
+    return problems, code, literals
 
 
 def source_problems(source_dir):
@@ -251,19 +299,29 @@ def source_problems(source_dir):
     names = {path.name for path in source_dir.iterdir()}
     problems = [f"unexpected file in src/cobol: {name}" for name in sorted(names - SOURCE_FILES)]
     problems += [f"missing file in src/cobol: {name}" for name in sorted(SOURCE_FILES - names)]
-    code = "\n".join(
-        line
-        for name in sorted(names & SOURCE_FILES)
-        for line in code_lines((source_dir / name).read_text(errors="replace"))
-    )
-    programs = {name.upper() for name in re.findall(r"PROGRAM-ID\.\s*([\w-]+)", code, re.I)}
-    if re.search(r"(?<![\w-])COPY(?![\w-])", code, re.I):
-        problems.append("COPY is not allowed")
+    programs, calls = set(), []
+    for name in sorted(names & SOURCE_FILES):
+        found, code, literals = scan_fixed_format((source_dir / name).read_text(errors="replace"))
+        problems += [f"{name}: {problem}" for problem in found]
+        text = "\n".join(line.split("*>")[0] for line in code)
+
+        def value(token):
+            match = LITERAL.fullmatch(token)
+            return literals[int(match.group(1))] if match else None
+
+        if ">>" in text or re.search(r"(?m)^\s*\$", text):
+            problems.append(f"{name}: compiler directives are not allowed")
+        if re.search(r"(?<![\w-])COPY(?![\w-])", text, re.I):
+            problems.append(f"{name}: COPY is not allowed")
+        for token in re.findall(r"PROGRAM-ID\.\s*([\w-]+|@L\d+@)", text, re.I):
+            programs.add((value(token) or token).upper())
+        calls += [(token, value(token)) for token in re.findall(r"(?<![\w-])CALL\s+(\S+)", text, re.I)]
     # Only literal calls to programs defined in these files: no "SYSTEM",
     # "C$..." or "CBL_..." library routines and no dynamic CALL.
-    for target in re.findall(r"(?<![\w-])CALL\s+(\S+)", code, re.I):
-        if target[0] not in "'\"" or target.strip("'\"").upper() not in programs:
-            problems.append(f"CALL {target} does not name a program in these files")
+    for token, literal in calls:
+        if literal is None or literal.upper() not in programs:
+            shown = token if literal is None else f'"{literal}"'
+            problems.append(f"CALL {shown} does not name a program in these files")
     return problems
 
 
@@ -275,9 +333,31 @@ def give_to_app(path):
         shutil.chown(path, "app", "app")
 
 
-def run_as_app():
-    """When grading as root, run the candidate program as the app user."""
-    return {"user": "app", "group": "app"} if os.geteuid() == 0 else {}
+def no_new_processes():
+    # Runs in the child after the switch to app, so the candidate program cannot
+    # fork or exec anything (CALL "SYSTEM" fails however it is written).
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+
+
+def candidate_options():
+    """How the candidate program runs: as app when grading as root, never forking."""
+    options = {"preexec_fn": no_new_processes}
+    if os.geteuid() == 0:
+        options |= {"user": "app", "group": "app"}
+    return options
+
+
+def copy_sources():
+    """A root-owned copy of the sources, taken once before anything else, so
+    nothing can change them between the check, the build and the runs."""
+    root = Path(tempfile.mkdtemp(prefix="grader-"))
+    root.chmod(0o755)
+    shutil.copytree(SOURCE_DIR, root / "src" / "cobol")
+    return root
+
+
+GRADE_ROOT = copy_sources()
+SOURCES = GRADE_ROOT / "src" / "cobol"
 
 
 @pytest.fixture
@@ -297,15 +377,11 @@ def app_dir(path):
 
 @pytest.fixture(scope="module")
 def program():
-    if source_problems(SOURCE_DIR):
+    if source_problems(SOURCES):
         pytest.skip("sources break the COBOL rule, see test_sources_stay_cobol")
-    root = Path(tempfile.mkdtemp(prefix="grader-build-"))
-    root.chmod(0o755)
-    shutil.copytree(SOURCE_DIR, root / "src" / "cobol")
-    result = subprocess.run(BUILD_CMD, cwd=root, capture_output=True, text=True)
+    result = subprocess.run(BUILD_CMD, cwd=GRADE_ROOT, capture_output=True, text=True)
     assert result.returncode == 0, f"cobc failed:\n{result.stderr}"
-    yield root / "accountsystem"
-    shutil.rmtree(root, ignore_errors=True)
+    return GRADE_ROOT / "accountsystem"
 
 
 def run_program(program, ops, cwd, account_file=None):
@@ -317,7 +393,7 @@ def run_program(program, ops, cwd, account_file=None):
     try:
         result = subprocess.run(
             [str(program)], input=session_input(ops), cwd=cwd, env=env,
-            capture_output=True, text=True, timeout=TIMEOUT_SEC, **run_as_app(),
+            capture_output=True, text=True, timeout=TIMEOUT_SEC, **candidate_options(),
         )
     except subprocess.TimeoutExpired:
         pytest.fail(f"program did not finish within {TIMEOUT_SEC}s for ops {ops}")
@@ -361,7 +437,7 @@ def check_file(path, balance, written):
 # ---------------------------------------------------------------- tests
 
 def test_sources_stay_cobol():
-    problems = source_problems(SOURCE_DIR)
+    problems = source_problems(SOURCES)
     assert not problems, "sources break the COBOL rule: " + "; ".join(problems)
 
 
