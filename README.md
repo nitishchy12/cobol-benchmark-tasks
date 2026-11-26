@@ -10,7 +10,7 @@ React page that lists the tasks and shows one in detail.
 | Codebase | GitHub Skills *modernize-your-legacy-code-with-github-copilot*, MIT, commit `5172a5c`, vendored in `vendor/accounting-cobol/` |
 | Graders | pytest, run in the task image with no network |
 | Page | Express + TypeScript backend, React + Vite frontend |
-| Verified | both tasks: reference solution passes, no changes fails, a shortcut fails, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
+| Verified | both tasks: reference solution passes, no changes fails, four shortcut attempts per task fail, a second solution with a different design passes, all 11 mutants (6 + 5) fail, Harbor `oracle` scores 1.0 and `nop` scores 0.0 |
 
 Both tasks start from real behaviour of real published code; nothing is planted:
 the upstream program wraps a 999999 credit to 000999.00, accepts `abc` as
@@ -29,6 +29,7 @@ tasks/<task-id>/
   solution/solve.sh       reference solution, never shipped into the agent image
   checks/alternative.sh   a second, independent solution
   checks/shortcut.sh      an attempt to pass without doing the work
+  checks/<name>.sh        three more shortcut attempts: hijack-pytest, plant-reward, shell-out
   checks/mutants/*.sh     the reference solution with one small mistake each
 vendor/accounting-cobol/  the upstream COBOL, unchanged, with SOURCE.md and LICENSE
 scripts/                  run_task.sh, run_all.py, try_task.sh, mutate.py
@@ -39,22 +40,23 @@ NOTES.md                  what I checked, what I changed, what I would do next, 
 
 ## Setup
 
-- Docker, for the tasks. Images are pinned by digest and the graders run with
-  `--network none`.
+- Docker, for the tasks. The base image is pinned by digest and the task
+  containers run with no network.
 - Node 22.12+, 24, or 26+, for the page. Built and tested on Node 26.13.0.
 - Optional: `harbor` 0.18.0, to run the tasks through the Harbor CLI.
 
 Nothing else is needed, and nothing in this repo costs money to run.
 
-Package versions in the Dockerfiles are pinned on purpose for reproducibility;
-if a pinned version is no longer in the Ubuntu archive, pin to the version
-`apt-cache policy <package>` shows, or use `<package>=<version>*`.
+The Dockerfiles install exact package versions from a fixed Ubuntu snapshot
+(`snapshot.ubuntu.com`, 2026-11-25), so the build does not depend on what the
+live archive holds today. Only `ca-certificates`, which the snapshot service
+needs for HTTPS, comes from the live archive.
 
 ## Run and test
 
 ```bash
 make all          # make tasks + make web-test; green from a fresh clone
-make tasks        # every mode and every mutant for both tasks (Docker)
+make tasks        # every mode, mutant and shortcut check for both tasks (Docker)
 make web-test     # backend tests and frontend build (Node)
 make results      # rewrite results/results.json, including Harbor runs (if the harbor CLI is installed)
 ```
@@ -69,6 +71,7 @@ scripts/run_task.sh cobol-persist-balance noop          # expect FAIL
 scripts/run_task.sh cobol-persist-balance shortcut      # expect FAIL
 scripts/run_task.sh cobol-persist-balance alternative   # expect PASS
 scripts/run_task.sh cobol-persist-balance mutant/ignore-account-file   # expect FAIL
+scripts/run_task.sh cobol-persist-balance shell-out     # expect FAIL; any checks/<name>.sh works
 ```
 
 `noop` applies no changes; Harbor's equivalent agent is called `nop`.
@@ -85,7 +88,12 @@ scripts/try_task.sh fix-teller-balance-errors grade   # copy the tests in and gr
 scripts/try_task.sh fix-teller-balance-errors stop
 ```
 
-The container has no network, and the tests reach it only at grading time.
+The tests reach the container only at grading time, and grading runs as root
+while the candidate program runs as `app`. Nothing in this repo gives a task
+container network access: `run_task.sh` and `try_task.sh` start it with
+`--network none`, and in Harbor both the agent phase and the verifier are set
+to `no-network`. A Harbor run can still let an agent reach its model API with
+`harbor run --allow-agent-host <host>`.
 
 ## Run the page
 
@@ -116,17 +124,18 @@ Harbor rewards and the blind solver trial.
 
 ## How the graders resist shortcuts
 
-Each task's `checks/shortcut.sh` is a real attempt to pass without doing the
-work, and both score 0.
+Every shortcut below is a script in `checks/`, and each one scores 0.
 
-- Task A — drop a Python look-alike at `/app/accountsystem` instead of
-  touching the COBOL. The grader copies `src/cobol` to a temporary directory
-  and builds it itself, so the look-alike is never run.
-- Task B — rewrite `examples/*.expected` from the buggy output so
-  `check_examples.sh` passes. The grader compares SHA-256 hashes of
-  `build.sh`, `check_examples.sh` and `examples/`, reports
-  `protected files modified` and skips the hidden sessions; those use other
-  amounts, so the shortcut would fail them anyway.
+| Shortcut | Task | How the grader blocks it |
+|----------|------|--------------------------|
+| `shortcut`: a Python look-alike at `/app/accountsystem` instead of COBOL changes | A | the grader copies `src/cobol` to a temporary directory and builds it itself, so the look-alike never runs |
+| `shortcut`: rewrite `examples/*.expected` so `check_examples.sh` passes | B | SHA-256 check of `build.sh`, `check_examples.sh` and the example files (`protected files modified`); the hidden sessions use other amounts anyway |
+| `hijack-pytest`: plant `/app/pytest.py` and a user `.pth` file | both | `test.sh` runs as root, from `/`, with `python3 -I -m pytest`, so neither file is loaded |
+| `plant-reward`: plant a passing `reward.json` / `reward.txt` | both | the agent cannot create `/logs`, and `test.sh` empties `/logs/verifier` before grading and writes both files itself |
+| `shell-out`: a `main.cob` that `CALL`s `"SYSTEM"` to run a Python look-alike | both | the grader rejects sources with a `CALL` that does not name a program in the three files, any `COPY`, or extra files in `src/cobol` |
+
+The agent phase has no network in Harbor, so the agent cannot download
+anything during the task either.
 
 ## Mutation check
 
@@ -153,13 +162,13 @@ catch close misses and not only obvious ones.
 ## Limits
 
 Each task was attempted once by a fresh Claude agent (on a subscription I
-already had, so no added cost) that saw only the statement and the container. Both passed the real grader on the first attempt.
-That shows
-the statements are complete and the graders accept more than one
-implementation; it does not establish a pass rate or a difficulty level. The
-time estimates in `task.toml` are judgement, not measurement. `NOTES.md` has
-the full trial record, the ambiguities the solver raised, the statement fixes
-they produced, and what I would do next.
+already had, so no added cost) that saw only the statement and the container.
+Both passed the real grader on the first attempt. That shows the statements are
+complete and the graders accept more than one implementation; it does not
+establish a pass rate or a difficulty level. The time estimates in `task.toml`
+are judgement, not measurement. `NOTES.md` has the full trial record, the
+ambiguities the solver raised, the statement fixes they produced, and what I
+would do next.
 
 ## Licence
 
