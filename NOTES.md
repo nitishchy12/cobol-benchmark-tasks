@@ -154,7 +154,11 @@ cobol-persist-balance mutant/no-leading-zeros: FAIL
 cobol-persist-balance mutant/unpadded-literals: FAIL
 cobol-persist-balance mutant/write-on-refused-debit: FAIL
 cobol-persist-balance mutant/write-without-newline: FAIL
+cobol-persist-balance free-format: FAIL
 cobol-persist-balance hijack-pytest: FAIL
+cobol-persist-balance leftover-process: FAIL
+cobol-persist-balance literal-comment: FAIL
+cobol-persist-balance literal-program-id: FAIL
 cobol-persist-balance plant-reward: FAIL
 cobol-persist-balance shell-out: FAIL
 fix-teller-balance-errors oracle: PASS
@@ -166,7 +170,11 @@ fix-teller-balance-errors mutant/accept-trailing-dot: FAIL
 fix-teller-balance-errors mutant/allow-one-cent-over: FAIL
 fix-teller-balance-errors mutant/limit-checks-wrong-operand: FAIL
 fix-teller-balance-errors mutant/skip-end-of-input-at-menu: FAIL
+fix-teller-balance-errors free-format: FAIL
 fix-teller-balance-errors hijack-pytest: FAIL
+fix-teller-balance-errors leftover-process: FAIL
+fix-teller-balance-errors literal-comment: FAIL
+fix-teller-balance-errors literal-program-id: FAIL
 fix-teller-balance-errors plant-reward: FAIL
 fix-teller-balance-errors shell-out: FAIL
 all as expected
@@ -175,7 +183,7 @@ all as expected
       Tests  9 passed (9)
 ...
 ✓ 176 modules transformed.
-✓ built in 486ms
+✓ built in 355ms
 ```
 
 `make results` does the same as `make tasks` plus Harbor's `oracle` and `nop`
