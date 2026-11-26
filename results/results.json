@@ -1,5 +1,5 @@
 {
-  "run_date": "2026-11-26T09:33:27+00:00",
+  "run_date": "2026-11-26T09:53:28+00:00",
   "tasks": [
     {
       "id": "cobol-persist-balance",
@@ -23,6 +23,44 @@
           "expected": "PASS",
           "result": "PASS",
           "pytest": "17 passed"
+        }
+      },
+      "mutants": {
+        "ignore-account-file": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "14 failed, 3 passed",
+          "description": "ignores ACCOUNT_FILE and always uses balance.dat."
+        },
+        "implied-decimal-record": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 1 passed",
+          "description": "declares the record with an implied decimal point (PIC 9(6)V99), so it writes 00100125 and misreads a stored 001001.25."
+        },
+        "no-leading-zeros": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "8 failed, 9 passed",
+          "description": "writes the balance without leading zeros (\"  1001.25\")."
+        },
+        "unpadded-literals": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 1 passed",
+          "description": "adds file I/O to DataProgram only, so the original 4- and 5-byte 'READ' and 'WRITE' literals never match."
+        },
+        "write-on-refused-debit": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "3 failed, 14 passed",
+          "description": "on a refused debit, saves the requested amount instead of leaving the file alone."
+        },
+        "write-without-newline": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 1 passed",
+          "description": "writes the balance as a fixed record with no newline."
         }
       },
       "harbor": {
@@ -73,6 +111,38 @@
           "expected": "PASS",
           "result": "PASS",
           "pytest": "71 passed"
+        }
+      },
+      "mutants": {
+        "accept-sign": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "25 failed, 46 passed",
+          "description": "checks the whole-number part with TEST-NUMVAL, which also accepts a sign or a leading space."
+        },
+        "accept-trailing-dot": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "10 failed, 61 passed",
+          "description": "accepts '100.' because a dot with no digits after it is allowed."
+        },
+        "allow-one-cent-over": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "6 failed, 65 passed",
+          "description": "accepts a credit that ends one cent above the limit."
+        },
+        "limit-checks-wrong-operand": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "10 failed, 61 passed",
+          "description": "checks the credit amount against the limit instead of the new balance, so the balance still wraps."
+        },
+        "skip-end-of-input-at-menu": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 55 passed",
+          "description": "handles end of input at amount prompts but not at the menu, which loops forever."
         }
       },
       "harbor": {
