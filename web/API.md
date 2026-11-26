@@ -54,7 +54,7 @@ Tasks are sorted by id.
       "nop": { "expectedReward": 0, "reward": 0, "errors": 0 }
     },
     "solverTrial": {
-      "solver": "fresh Claude Code sub-agent, statement and environment only",
+      "solver": "A fresh Claude Code sub-agent, statement and environment only",
       "attempts": 1,
       "reward": 1,
       "pytest": "17 passed",

@@ -76,7 +76,7 @@
         }
       },
       "solver_trial": {
-        "solver": "fresh Claude Code sub-agent, statement and environment only",
+        "solver": "A fresh Claude Code sub-agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
         "pytest": "17 passed",
@@ -158,7 +158,7 @@
         }
       },
       "solver_trial": {
-        "solver": "fresh Claude Code sub-agent, statement and environment only",
+        "solver": "A fresh Claude Code sub-agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
         "pytest": "71 passed",
