@@ -28,6 +28,8 @@ Build with `/app/build.sh`; it produces `/app/accountsystem`. Do not change `bui
 
 `examples/` has three sample sessions: `<name>.in` is the stdin and `<name>.expected` is the full stdout of a fixed program. `/app/check_examples.sh` builds the program, runs each sample and prints PASS or FAIL for it. To run one by hand:
 
-    cd /app && ./build.sh && ./accountsystem < examples/large_credit_rejected.in
+```
+cd /app && ./build.sh && ./accountsystem < examples/large_credit_rejected.in
+```
 
 The samples cover only part of the rules above; the fix will be checked against other sessions too.
