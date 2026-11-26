@@ -52,8 +52,16 @@ docker build --quiet --tag "$image" "$task_dir/environment" >/dev/null || exit 2
 docker run --detach --name "$container" --network none "$image" sleep infinity >/dev/null || exit 2
 trap 'docker rm --force "$container" >/dev/null 2>&1' EXIT
 
+# Harbor gives the agent a writable /logs/verifier; do the same, so a planted
+# reward file is a real test of the grader.
+docker exec --user root "$container" bash -c 'mkdir -p /logs/verifier && chmod 777 /logs/verifier'
+
 # Apply the mode as the unprivileged agent user, like an agent would.
 if [[ -n "$mode_script" ]]; then
+  # Shared helpers for the shortcut checks (a Python look-alike), if any.
+  if [[ -d "$task_dir/checks/lib" ]]; then
+    docker cp "$task_dir/checks/lib" "$container:/tmp/lib"
+  fi
   if [[ "$mode" == mutant/* ]]; then
     docker cp "$task_dir/solution/solve.sh" "$container:/tmp/solve.sh"
     docker cp "$root/scripts/mutate.py" "$container:/tmp/mutate.py"
