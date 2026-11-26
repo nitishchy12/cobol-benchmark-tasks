@@ -2,10 +2,16 @@ import { useEffect, useState } from "react";
 import TaskList from "./TaskList";
 import TaskDetail from "./TaskDetail";
 
-// Returns the task id for "#/tasks/<id>", otherwise null (the list).
+// Returns the task id for "#/tasks/<id>", otherwise null (the list). A badly
+// encoded id is passed on as typed, so the detail view shows the server's error.
 function taskIdFromHash(hash: string): string | null {
   const match = hash.match(/^#\/tasks\/([^/]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 export default function App() {

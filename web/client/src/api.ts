@@ -13,14 +13,15 @@ export type ModeResult = {
   pytest: string;
 };
 
-export type MutantResult = ModeResult & {
+// A mutant or an extra shortcut check: a mode result with a one-line description.
+export type DescribedResult = ModeResult & {
   description: string;
 };
 
 export type HarborRun = {
   expectedReward: number;
-  reward: number;
-  errors: number;
+  reward: number | null;
+  errors: number | null;
 };
 
 export type SolverTrial = {
@@ -37,8 +38,9 @@ export type SolverTrial = {
 export type TaskResults = {
   runDate: string;
   modes: Partial<Record<ModeName, ModeResult>>;
-  mutants: Record<string, MutantResult> | null;
-  harbor: { oracle: HarborRun; nop: HarborRun } | null;
+  mutants: Record<string, DescribedResult> | null;
+  checks: Record<string, DescribedResult> | null;
+  harbor: Record<string, HarborRun> | null;
   solverTrial: SolverTrial | null;
   notes: string | null;
 };

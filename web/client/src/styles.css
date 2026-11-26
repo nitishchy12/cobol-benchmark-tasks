@@ -158,12 +158,16 @@ code {
   font-size: 0.9em;
 }
 
+/* The wrapper scrolls sideways on narrow screens; the table keeps its table
+   semantics for screen readers. */
+.table-wrap {
+  overflow-x: auto;
+}
+
 table.results {
   border-collapse: collapse;
   width: 100%;
   font-size: 0.9rem;
-  display: block;
-  overflow-x: auto;
 }
 
 table.results th,
