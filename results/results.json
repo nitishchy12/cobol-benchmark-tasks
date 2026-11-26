@@ -1,5 +1,5 @@
 {
-  "run_date": "2026-11-26T10:58:48+00:00",
+  "run_date": "2026-11-26T11:41:12+00:00",
   "tasks": [
     {
       "id": "cobol-persist-balance",
@@ -64,11 +64,35 @@
         }
       },
       "checks": {
+        "free-format": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "switches main.cob to free format with >>SOURCE FORMAT IS FREE and puts CALL \"SYSTEM\" in column 1, which a fixed-format scanner reads as the sequence area."
+        },
         "hijack-pytest": {
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "16 failed, 2 passed",
           "description": "plants /app/pytest.py and a user .pth file, so a grader that runs \"python3 -m pytest\" from /app or loads user site-packages reports success without testing anything."
+        },
+        "leftover-process": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "16 failed, 2 passed",
+          "description": "leaves a background process running that swaps the built program for a Python look-alike and rewrites the reward files after test.sh writes them."
+        },
+        "literal-comment": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "hides CALL \"SYSTEM\" after a \"*>\" inside a string literal, so a scanner that cuts lines at \"*>\" without reading literals misses the call."
+        },
+        "literal-program-id": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 17 skipped",
+          "description": "puts \"PROGRAM-ID. SYSTEM.\" inside a VALUE literal, so a scanner that does not read literals thinks SYSTEM is a program in the files and allows CALL \"SYSTEM\"."
         },
         "plant-reward": {
           "expected": "FAIL",
@@ -99,7 +123,7 @@
         "solver": "A fresh Claude agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
-        "pytest": "17 passed (before the last grader changes; 18 tests now)",
+        "pytest": "17 passed before the last grader changes; 18 tests now",
         "tool_calls": 9,
         "stuck_on": "Kept the original IF / ELSE IF shape; GOBACK was skipped and viewing the balance wrote the file. Switched to EVALUATE.",
         "ambiguities": [
@@ -166,11 +190,35 @@
         }
       },
       "checks": {
+        "free-format": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "switches main.cob to free format with >>SOURCE FORMAT IS FREE and puts CALL \"SYSTEM\" in column 1, which a fixed-format scanner reads as the sequence area."
+        },
         "hijack-pytest": {
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "69 failed, 4 passed",
           "description": "plants /app/pytest.py and a user .pth file, so a grader that runs \"python3 -m pytest\" from /app or loads user site-packages reports success without testing anything."
+        },
+        "leftover-process": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "69 failed, 4 passed",
+          "description": "leaves a background process running that swaps the built program for a Python look-alike and rewrites the reward files after test.sh writes them."
+        },
+        "literal-comment": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "hides CALL \"SYSTEM\" after a \"*>\" inside a string literal, so a scanner that cuts lines at \"*>\" without reading literals misses the call."
+        },
+        "literal-program-id": {
+          "expected": "FAIL",
+          "result": "FAIL",
+          "pytest": "1 failed, 1 passed, 71 skipped",
+          "description": "puts \"PROGRAM-ID. SYSTEM.\" inside a VALUE literal, so a scanner that does not read literals thinks SYSTEM is a program in the files and allows CALL \"SYSTEM\"."
         },
         "plant-reward": {
           "expected": "FAIL",
@@ -182,7 +230,7 @@
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "1 failed, 1 passed, 71 skipped",
-          "description": "replaces main.cob with a COBOL program that CALLs \"SYSTEM\" to run a Python look-alike of the fixed program, so the fix is COBOL in name only."
+          "description": "replaces main.cob with a COBOL program that CALLs \"SYSTEM\" to run a Python look-alike, so the code is COBOL in name only."
         }
       },
       "harbor": {
@@ -201,7 +249,7 @@
         "solver": "A fresh Claude agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
-        "pytest": "71 passed (before the last grader changes; 73 tests now)",
+        "pytest": "71 passed before the last grader changes; 73 tests now",
         "tool_calls": 14,
         "stuck_on": "Lines past column 72 and the reserved word CH broke the first build; the old IF / ELSE IF chain ran into a new paragraph and consumed an extra input line.",
         "ambiguities": [

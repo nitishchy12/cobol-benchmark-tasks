@@ -36,7 +36,7 @@ Tasks are sorted by id.
   "juniorMinutes": 150,
   "statement": "# Keep the account balance between runs\n...",
   "results": {
-    "runDate": "2026-11-26T10:58:48+00:00",
+    "runDate": "2026-11-26T11:41:12+00:00",
     "modes": {
       "oracle": { "expected": "PASS", "result": "PASS", "pytest": "18 passed" },
       "noop": { "expected": "FAIL", "result": "FAIL", "pytest": "16 failed, 2 passed" },
@@ -63,7 +63,7 @@ Tasks are sorted by id.
       "solver": "A fresh Claude agent, statement and environment only",
       "attempts": 1,
       "reward": 1,
-      "pytest": "17 passed (before the last grader changes; 18 tests now)",
+      "pytest": "17 passed before the last grader changes; 18 tests now",
       "toolCalls": 9,
       "stuckOn": "Kept the original IF / ELSE IF shape; GOBACK was skipped and viewing the balance wrote the file. Switched to EVALUATE.",
       "ambiguities": ["What to do with an empty or damaged balance file (now stated: never happens)."],
