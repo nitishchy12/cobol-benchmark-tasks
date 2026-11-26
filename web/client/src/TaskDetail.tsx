@@ -143,11 +143,25 @@ export default function TaskDetail({ id }: { id: string }) {
     };
   }, [id]);
 
-  if (error) return <p className="status error">Could not load this task: {error}</p>;
+  const backLink = (
+    <p className="back">
+      <a href="#/">← All tasks</a>
+    </p>
+  );
+
+  if (error) {
+    return (
+      <>
+        {backLink}
+        <p className="status error">Could not load this task: {error}</p>
+      </>
+    );
+  }
   if (!task) return <p className="status">Loading task…</p>;
 
   return (
     <article className="task-detail">
+      {backLink}
       <h1>{task.title}</h1>
       <div className="meta">
         <span className="badge">{task.type}</span>

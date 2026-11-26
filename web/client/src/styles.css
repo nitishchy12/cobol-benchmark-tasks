@@ -176,11 +176,8 @@ table.results td {
 
 /* Headers stay on one line; cells wrap so the tables fit a phone screen. */
 table.results th {
-  white-space: nowrap;
-}
-
-table.results th {
   background: var(--surface);
+  white-space: nowrap;
 }
 
 .ok {
@@ -191,6 +188,11 @@ table.results th {
 .bad {
   color: var(--bad);
   font-weight: 600;
+}
+
+.back {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
 }
 
 .status {
