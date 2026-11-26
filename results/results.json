@@ -74,7 +74,7 @@
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "16 failed, 2 passed",
-          "description": "plants passing reward files in /logs/verifier, where Harbor reads reward.json before reward.txt, hoping they survive grading."
+          "description": "tries to plant passing reward.json and reward.txt files in /logs/verifier, which Harbor would read as the result."
         },
         "shell-out": {
           "expected": "FAIL",
@@ -99,7 +99,7 @@
         "solver": "A fresh Claude agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
-        "pytest": "17 passed",
+        "pytest": "17 passed (before the last grader changes; 18 tests now)",
         "tool_calls": 9,
         "stuck_on": "Kept the original IF / ELSE IF shape; GOBACK was skipped and viewing the balance wrote the file. Switched to EVALUATE.",
         "ambiguities": [
@@ -176,7 +176,7 @@
           "expected": "FAIL",
           "result": "FAIL",
           "pytest": "69 failed, 4 passed",
-          "description": "plants passing reward files in /logs/verifier, where Harbor reads reward.json before reward.txt, hoping they survive grading."
+          "description": "tries to plant passing reward.json and reward.txt files in /logs/verifier, which Harbor would read as the result."
         },
         "shell-out": {
           "expected": "FAIL",
@@ -201,7 +201,7 @@
         "solver": "A fresh Claude agent, statement and environment only",
         "attempts": 1,
         "reward": 1,
-        "pytest": "71 passed",
+        "pytest": "71 passed (before the last grader changes; 73 tests now)",
         "tool_calls": 14,
         "stuck_on": "Lines past column 72 and the reserved word CH broke the first build; the old IF / ELSE IF chain ran into a new paragraph and consumed an extra input line.",
         "ambiguities": [
