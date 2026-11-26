@@ -255,13 +255,16 @@ def result_lines(stdout):
 
 
 def test_provided_files_unchanged():
-    assert changed_provided_files() == [], "build.sh, check_examples.sh or examples/ changed"
+    changed = changed_provided_files()
+    assert not changed, "protected files modified: " + ", ".join(changed)
 
 
 @pytest.fixture(scope="module")
 def built_program():
+    # The hash test above already fails in this case; skip the sessions so the
+    # report shows one clear failure instead of one error per session.
     if changed_provided_files():
-        pytest.fail("provided files changed, not building")
+        pytest.skip("protected files modified, see test_provided_files_unchanged")
     PROGRAM.unlink(missing_ok=True)
     build = subprocess.run(
         ["bash", str(APP / "build.sh")], capture_output=True, text=True, timeout=120
