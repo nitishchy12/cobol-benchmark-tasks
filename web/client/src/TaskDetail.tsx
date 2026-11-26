@@ -97,7 +97,7 @@ function Results({ task }: { task: Task }) {
           <h3>Blind solver trial</h3>
           <p>
             {results.solverTrial.solver}. {results.solverTrial.attempts} attempt, reward{" "}
-            {results.solverTrial.reward} ({results.solverTrial.pytest}) in about{" "}
+            {results.solverTrial.reward} ({results.solverTrial.pytest}) in{" "}
             {results.solverTrial.toolCalls} tool calls, on {results.solverTrial.date}.
           </p>
           <p>
